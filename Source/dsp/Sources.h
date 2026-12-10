@@ -13,7 +13,8 @@ namespace zdsp
 enum class Algo
 {
     White, Pink, Brown, Hum, Crackle, Radio, Geiger, Wind,
-    Beat, Sweep, Metal, Tape, Rain, Pulse, Squeal, Motor, Data, Drone
+    Beat, Sweep, Metal, Tape, Rain, Pulse, Squeal, Motor, Data, Drone,
+    Blue, Violet, Velvet, Lfsr, Clip, Clicks, Glitch
 };
 
 struct SlotDef { Algo algo; float p1, p2, gain; const char* name; };
@@ -23,15 +24,15 @@ inline const SlotDef& slotDef (int bank, int slot)
 {
     static const SlotDef banks[4][8] =
     {
-        { // LAB – measurement equipment bench
+        { // LAB – the colours of noise from the generator bench
             { Algo::White,   0.50f, 0.0f, 0.55f, "WHITE"   },
             { Algo::Pink,    0.50f, 0.0f, 0.80f, "PINK"    },
             { Algo::Brown,   0.40f, 0.0f, 1.00f, "BROWN"   },
-            { Algo::Beat,    0.00f, 0.4f, 0.55f, "BEAT"    },
-            { Algo::Sweep,   0.30f, 0.0f, 0.45f, "SWEEP"   },
-            { Algo::Hum,     0.50f, 0.3f, 0.60f, "HUM"     },
-            { Algo::Pulse,   0.40f, 0.3f, 1.40f, "CLOCK"   },
-            { Algo::Squeal,  0.50f, 0.5f, 1.10f, "WHINE"   } },
+            { Algo::Blue,    0.50f, 0.0f, 0.90f, "BLUE"    },
+            { Algo::Violet,  0.50f, 0.0f, 0.60f, "VIOLET"  },
+            { Algo::Velvet,  0.50f, 0.0f, 0.80f, "VELVET"  },
+            { Algo::Lfsr,    0.70f, 0.0f, 0.35f, "DIGITAL" },
+            { Algo::Hum,     0.50f, 0.3f, 0.60f, "HUM"     } },
         { // ETHER – radio and air
             { Algo::Radio,   0.50f, 0.5f, 0.80f, "SHORTWAVE" },
             { Algo::Data,    0.40f, 0.3f, 0.75f, "MODEM"   },
@@ -41,24 +42,24 @@ inline const SlotDef& slotDef (int bank, int slot)
             { Algo::Radio,   0.90f, 0.1f, 0.80f, "NUMBERS" },
             { Algo::Metal,   0.30f, 0.6f, 2.00f, "ANTENNA" },
             { Algo::White,   0.15f, 1.0f, 0.70f, "STATIC"  } },
-        { // MAGNET – coils, motors, fields
+        { // MAGNET – coils, motors, fields, overloads
             { Algo::Hum,     0.10f, 0.9f, 0.60f, "MAINS"   },
             { Algo::Motor,   0.50f, 0.5f, 0.70f, "MOTOR"   },
             { Algo::Metal,   0.70f, 0.2f, 2.00f, "COIL"    },
             { Algo::Geiger,  0.40f, 0.5f, 0.80f, "GEIGER"  },
             { Algo::Tape,    0.50f, 0.6f, 0.90f, "TAPE"    },
             { Algo::Pulse,   0.90f, 0.8f, 1.30f, "RELAY"   },
-            { Algo::Drone,   0.30f, 0.5f, 0.45f, "DRONE"   },
+            { Algo::Clip,    0.60f, 0.5f, 0.45f, "CLIP"    },
             { Algo::Brown,   0.10f, 0.0f, 1.00f, "RUMBLE"  } },
-        { // DUST – textures
+        { // DUST – crackle, clicks and dirt
             { Algo::Crackle, 0.40f, 0.4f, 1.60f, "VINYL"   },
-            { Algo::Rain,    0.50f, 0.5f, 0.70f, "RAIN"    },
+            { Algo::Clicks,  0.50f, 0.5f, 0.70f, "CLICKS"  },
             { Algo::Tape,    0.20f, 0.2f, 0.90f, "HISS"    },
-            { Algo::Wind,    0.80f, 0.2f, 0.90f, "BREATH"  },
+            { Algo::Crackle, 0.95f, 0.9f, 0.70f, "FIRE"    },
             { Algo::Geiger,  0.90f, 0.9f, 0.70f, "SPARKS"  },
-            { Algo::Pink,    0.10f, 1.0f, 0.90f, "SURF"    },
-            { Algo::Crackle, 0.95f, 0.9f, 0.60f, "FIRE"    },
-            { Algo::Drone,   0.80f, 0.2f, 0.45f, "ORGAN"   } },
+            { Algo::Glitch,  0.50f, 0.5f, 0.55f, "GLITCH"  },
+            { Algo::Rain,    0.50f, 0.5f, 0.70f, "RAIN"    },
+            { Algo::Pink,    0.10f, 1.0f, 0.90f, "SURF"    } },
     };
     return banks[bank & 3][slot & 7];
 }
@@ -123,7 +124,11 @@ public:
             case Algo::Geiger: hp1.setCutoff (1200.0f, sr); break;
             case Algo::Crackle:hp1.setCutoff (300.0f, sr); lp1.setCutoff (60.0f * r, sr); break;
             case Algo::Pink: case Algo::Hum: case Algo::Beat: case Algo::Sweep:
-            case Algo::Rain: case Algo::Squeal: case Algo::Data: break;
+            case Algo::Rain: case Algo::Squeal: case Algo::Data:
+            case Algo::Blue: case Algo::Violet: case Algo::Velvet: case Algo::Lfsr:
+            case Algo::Clicks: break;
+            case Algo::Clip:   lp1.setCutoff (60.0f * r, sr); lp2.setCutoff (3000.0f + 9000.0f * def.p2, sr); break;
+            case Algo::Glitch: lp1.setCutoff (300.0f * r, sr); break;
         }
     }
 
@@ -149,6 +154,13 @@ public:
             case Algo::Motor:   return motor();
             case Algo::Data:    return data();
             case Algo::Drone:   return drone();
+            case Algo::Blue:    return blue();
+            case Algo::Violet:  return violet();
+            case Algo::Velvet:  return velvet();
+            case Algo::Lfsr:    return lfsrNoise();
+            case Algo::Clip:    return clip();
+            case Algo::Clicks:  return clicks();
+            case Algo::Glitch:  return glitch();
         }
         return 0.0f;
     }
@@ -368,6 +380,83 @@ private:
         return lp1.lp (s * 0.33f) * 1.2f;
     }
 
+    // ---- extra noise colours and digital dirt -------------------------------
+    float blue()                          // +3 dB/oct: differentiated pink
+    {
+        const float p = pink() * 0.6f;
+        const float d = p - hold; hold = p;
+        return d * 2.2f;
+    }
+
+    float violet()                        // +6 dB/oct: differentiated white
+    {
+        const float w = rng.bi();
+        const float d = w - hold; hold = w;
+        return d * 0.5f;
+    }
+
+    float velvet()                        // sparse random +/-1 impulses
+    {
+        const float density = (400.0f + 4000.0f * def.p1) * r;
+        if (rng.uni() < density / sr) return rng.bi() > 0.0f ? 0.9f : -0.9f;
+        return 0.0f;
+    }
+
+    float lfsrNoise()                     // 15-bit LFSR "8-bit console" noise
+    {
+        lfsrPhase += (500.0f + 12000.0f * def.p1 * def.p1) * r / sr;
+        while (lfsrPhase >= 1.0f)
+        {
+            lfsrPhase -= 1.0f;
+            const uint32_t bitv = ((lfsr >> 0) ^ (lfsr >> (def.p2 > 0.5f ? 6 : 1))) & 1u;
+            lfsr = (lfsr >> 1) | (bitv << 14);
+            bit = (lfsr & 1u) ? 1.0f : -1.0f;
+        }
+        return bit;
+    }
+
+    float clip()                          // noise slammed into a hard clipper, with bursts and drop-outs
+    {
+        const float gate = w1.next (1.8f * r, sr);
+        const float src = rng.bi() * 0.5f + lp1.lp (rng.bi()) * 12.0f;
+        const float gain = 4.0f + 40.0f * def.p1 * (0.5f + 0.5f * gate);
+        float y = clampf (src * gain, -1.0f, 1.0f);
+        if (gate < -0.55f) y *= 0.05f;                                   // drop-out
+        return lp2.lp (y) * 0.9f;
+    }
+
+    float clicks()                        // digital clicks: DC steps and single-sample spikes
+    {
+        const float density = (3.0f + 90.0f * def.p1 * def.p1) * r;
+        float spike = 0.0f;
+        if (rng.uni() < density / sr)
+        {
+            if (rng.uni() < 0.5f) env = rng.bi() * 0.8f;                   // DC step
+            else spike = rng.bi() > 0.0f ? 1.0f : -1.0f;                  // spike
+        }
+        env *= 0.9992f;                                                   // slow return
+        return env + spike + rng.bi() * 0.003f * def.p2;
+    }
+
+    float glitch()                        // hard-cut segments of different dirt
+    {
+        counter -= 1.0f;
+        if (counter <= 0.0f)
+        {
+            counter = sr * (0.004f + 0.09f * rng.uni() * (1.2f - def.p1)) / std::max (0.25f, r);
+            mode = (int) (rng.uni() * 5.0f);
+            hold = rng.bi();
+        }
+        switch (mode)
+        {
+            case 0:  return 0.0f;                                         // silence
+            case 1:  return rng.bi() * 0.8f;                              // white burst
+            case 2:  return clampf (lp1.lp (rng.bi()) * 30.0f, -0.8f, 0.8f); // clipped rumble
+            case 3:  return lfsrNoise() * 0.5f;                           // digital
+            default: return hold;                                         // frozen DC
+        }
+    }
+
     // ---- state ------------------------------------------------------------
     SlotDef def { Algo::White, 0.5f, 0.0f, 1.0f, "" };
     float sr = 48000.0f, r = 1.0f;
@@ -380,5 +469,8 @@ private:
     float b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
     float ph1 = 0, ph2 = 0, ph3 = 0, ph4 = 0;
     float env = 0, hold = 0, counter = 0, bit = 0;
+    uint32_t lfsr = 0x4001u;
+    float lfsrPhase = 0.0f;
+    int mode = 0;
 };
 } // namespace zdsp

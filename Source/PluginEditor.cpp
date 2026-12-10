@@ -315,8 +315,9 @@ ZujkaEditor::ZujkaEditor (ZujkaProcessor& p)
     combo (ID::tripMode);
     // CRUSHER / COLOUR
     knob (ID::bits,     "BITS", fmt::bits);
-    knob (ID::downs,    "DOWNSAMPLE", fmt::down);
+    knob (ID::downs,    "DOWN", fmt::down);
     knob (ID::crushMix, "MIX", fmt::pct);
+    knob (ID::clip,     "CLIP", fmt::pct);
     knob (ID::warmth,   "WARMTH", fmt::pct);
     knob (ID::width,    "WIDTH", fmt::pct);
     // SCANNER
@@ -475,11 +476,11 @@ void ZujkaEditor::layout()
         row (m, { ID::tripSpeed, ID::tripFuzzy, ID::tripCut, ID::tripRes }, 4);
     }
     {
-        auto m = mod ("CRUSHER", { 990, top + 2 * rowH, 240, rowH });
-        row (m, { ID::bits, ID::downs, ID::crushMix }, 3);
+        auto m = mod ("CRUSHER", { 990, top + 2 * rowH, 268, rowH });
+        row (m, { ID::bits, ID::downs, ID::crushMix, ID::clip }, 4);
     }
     {
-        auto m = mod ("COLOUR", { 1230, top + 2 * rowH, 160, rowH });
+        auto m = mod ("COLOUR", { 1258, top + 2 * rowH, 132, rowH });
         row (m, { ID::warmth, ID::width }, 2);
     }
 
@@ -489,58 +490,6 @@ void ZujkaEditor::layout()
 }
 
 // -----------------------------------------------------------------------------
-// Outline of the fiftyONE3 mark, traced from the 1932 x 1932 logo artwork.
-static Path logoPath (Rectangle<float> r)
-{
-    static const float pts[][2] = { { 316, 605 }, { 540, 478 }, { 960, 478 }, { 1775, 893 }, { 1152, 893 },
-                                    { 1152, 1520 }, { 316, 1105 } };
-    Path p;
-    for (int i = 0; i < 7; ++i)
-    {
-        const float x = r.getX() + (pts[i][0] - 300.0f) / 1490.0f * r.getWidth();
-        const float y = r.getY() + (pts[i][1] - 470.0f) / 1060.0f * r.getHeight() * 0.71f + r.getHeight() * 0.14f;
-        if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
-    }
-    p.closeSubPath();
-    return p;
-}
-
-static void drawBranch (Graphics& g, Random& rnd, Point<float> a, float angle, float len, float thick, int depth)
-{
-    const auto b = a.getPointOnCircumference (len, angle);
-    g.drawLine ({ a, b }, thick);
-    if (depth <= 0) return;
-    const int kids = 2 + rnd.nextInt (2);
-    for (int k = 0; k < kids; ++k)
-        drawBranch (g, rnd, a.getPointOnCircumference (len * (0.5f + 0.5f * rnd.nextFloat()), angle),
-                    angle + (rnd.nextFloat() - 0.5f) * 1.4f, len * (0.55f + 0.2f * rnd.nextFloat()), thick * 0.62f, depth - 1);
-}
-
-static void drawLogoFill (Graphics& g, Rectangle<float> r)
-{
-   #if ZUJKA_HAS_LOGO
-    static const Image logo = ImageCache::getFromMemory (ZujkaBinary::logo_png, ZujkaBinary::logo_pngSize);
-    if (logo.isValid())
-    {
-        // same mapping as logoPath(): artwork pixel -> panel coordinates
-        const float w = r.getWidth();
-        g.drawImage (logo, { r.getX() - 300.0f / 1490.0f * w, r.getY() + 0.14f * w - 470.0f * 0.71f / 1060.0f * w,
-                             1932.0f / 1490.0f * w, 1932.0f / 1490.0f * w }, RectanglePlacement::stretchToFit);
-        return;
-    }
-   #endif
-    // procedural stand-in: pale sky seen through bare branches
-    ColourGradient sky (Colour (0xffe9e9e9), r.getX(), r.getY(), Colour (0xff8e9094), r.getRight(), r.getBottom(), false);
-    g.setGradientFill (sky);
-    g.fillRect (r);
-    Random rnd (513);
-    g.setColour (Colour (0xff0c0c0d));
-    const auto c = r.getCentre().translated (-8.0f, 4.0f);
-    for (int i = 0; i < 9; ++i)
-        drawBranch (g, rnd, c, MathConstants<float>::twoPi * (float) i / 9.0f + rnd.nextFloat() * 0.3f, r.getWidth() * 0.22f, 4.0f, 5);
-    g.fillEllipse (Rectangle<float> (22.0f, 22.0f).withCentre (c));
-}
-
 static void drawScrew (Graphics& g, Point<float> c, float r)
 {
     g.setColour (ZC::recess);
@@ -598,44 +547,36 @@ void ZujkaEditor::Panel::paint (Graphics& g)
         g.fillRect (r.getX() + 10.0f, r.getY() + 28.0f, tw, 1.5f);
     }
 
-    // ---- logo column ----------------------------------------------------------
+    // ---- logo column (same mark and lettering as the CHESTITKA! pedal) ---------
     {
         auto la = ed.logoArea.toFloat();
-        const Point<float> c (la.getCentreX(), la.getY() + 96.0f);
-        // fiftyONE3 emblem (silhouette of the logo, filled with the photo or a procedural forest)
-        const auto lr = Rectangle<float> (150.0f, 150.0f).withCentre (c.translated (0.0f, 6.0f));
-        g.saveState();
-        g.reduceClipRegion (logoPath (lr));
-        drawLogoFill (g, lr);
-        g.restoreState();
-        // "fiftyONE³" – Montserrat ExtraBold, tight tracking
-        const auto f = ZFonts::bold (31.0f, -0.055f);
-        const auto fs = ZFonts::bold (17.0f, 0.0f);
-        const String name ("fiftyONE");
-        const float w1 = GlyphArrangement::getStringWidth (f, name);
-        const float w2 = GlyphArrangement::getStringWidth (fs, "3");
-        const float x0 = la.getCentreX() - (w1 + w2 + 1.0f) * 0.5f;
-        const float baseY = la.getY() + 196.0f;
-        g.setColour (ZC::white);
-        g.setFont (f);
-        g.drawSingleLineText (name, roundToInt (x0), roundToInt (baseY));
-        g.setFont (fs);
-        g.drawSingleLineText ("3", roundToInt (x0 + w1 + 1.0f), roundToInt (baseY - 13.0f));
+        static const Image logo = ImageCache::getFromMemory (ZujkaBinary::logo_png, ZujkaBinary::logo_pngSize);
+        const float logoH = 104.0f;
+        const float labelBaseline = la.getY() + 190.0f;
+        if (logo.isValid())
+        {
+            const float w = logoH * (float) logo.getWidth() / (float) logo.getHeight();
+            Graphics::ScopedSaveState ss (g);
+            g.setImageResamplingQuality (Graphics::highResamplingQuality);
+            g.setOpacity (1.0f);
+            g.drawImage (logo, Rectangle<float> (la.getCentreX() - w * 0.5f, labelBaseline - 26.0f - logoH, w, logoH),
+                         RectanglePlacement::centred);
+        }
 
-        g.setColour (ZC::line);
-        g.fillRect (la.getX() + 20.0f, la.getY() + 222.0f, la.getWidth() - 40.0f, 1.0f);
-
-        g.setColour (ZC::whiteDim);
-        g.setFont (ZFonts::bold (9.5f, 0.2f));
-        g.drawText ("MODEL ZS-4U", la.withTrimmedTop (232.0f).withHeight (14.0f), Justification::centred);
-        g.drawText ("NOISE INSTRUMENT", la.withTrimmedTop (248.0f).withHeight (14.0f), Justification::centred);
-
-        // MIDI-learn hint
-        g.setFont (ZFonts::medium (10.5f));
-        g.setColour (ZC::whiteDim);
-        g.drawFittedText ("Right-click any control\nfor MIDI LEARN.\nDouble-click: default.",
-                          la.withTrimmedTop (400.0f).withHeight (60.0f).reduced (10.0f, 0.0f).toNearestInt(),
-                          Justification::centred, 3);
+        // fiftyONE³  ("fifty" regular, "ONE" bold, cube = raised copper 3)
+        const auto fRegular = ZFonts::brandRegular (21.0f);
+        const auto fBold    = ZFonts::brandBold (21.0f);
+        const auto fCube    = ZFonts::brandBold (13.5f);
+        const String sa ("fifty"), sb ("ONE"), sc ("3");
+        const float wa = GlyphArrangement::getStringWidth (fRegular, sa);
+        const float wb = GlyphArrangement::getStringWidth (fBold, sb);
+        const float wc = GlyphArrangement::getStringWidth (fCube, sc);
+        float x = la.getCentreX() - (wa + wb + 2.5f + wc) * 0.5f;
+        g.setColour (ZC::silkscreen);
+        g.setFont (fRegular); g.drawSingleLineText (sa, roundToInt (x), roundToInt (labelBaseline)); x += wa;
+        g.setFont (fBold);    g.drawSingleLineText (sb, roundToInt (x), roundToInt (labelBaseline)); x += wb + 2.5f;
+        g.setColour (ZC::copper);
+        g.setFont (fCube);    g.drawSingleLineText (sc, roundToInt (x), roundToInt (labelBaseline - 9.0f));
 
         // power LED
         const Point<float> pl (la.getCentreX(), la.getBottom() - 46.0f);
@@ -669,7 +610,7 @@ void ZujkaEditor::Panel::paint (Graphics& g)
         const auto learning = ed.learningID;
         g.setFont (ZFonts::bold (10.5f, 0.1f));
         g.setColour (learning.isNotEmpty() ? ZC::ledOn : ZC::whiteDim);
-        String msg = "MIDI LEARN: OFF";
+        String msg = "MIDI LEARN:\nRIGHT-CLICK\nANY CONTROL";
         if (learning.isNotEmpty())
             if (auto* p = ed.proc.apvts.getParameter (learning))
                 msg = "LEARN: MOVE A\nCONTROLLER FOR\n" + p->getName (24).toUpperCase();

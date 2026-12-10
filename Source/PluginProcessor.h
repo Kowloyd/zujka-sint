@@ -71,7 +71,7 @@ private:
     int  findVoiceFor (int note);
 
     // direct pointers to the parameter values: no lookups/allocations on the audio thread
-    struct ParamPtrs { std::atomic<float> *level, *pitch, *outGain, *trigger, *sync, *attack, *release, *bank, *scan, *seqOn, *seqRate, *seqDiv, *seqMode, *seqGlide, *fuzzy, *tripSpeed, *tripFuzzy, *tripCut, *tripRes, *tripMode, *fType, *cutoff, *reso, *fDrive, *tone, *bits, *downs, *crushMix, *polyMode, *voices, *glide, *bend, *velo, *drift, *midiPitch, *midiCut, *warmth, *width; } P {};
+    struct ParamPtrs { std::atomic<float> *level, *pitch, *outGain, *trigger, *sync, *attack, *release, *bank, *scan, *seqOn, *seqRate, *seqDiv, *seqMode, *seqGlide, *fuzzy, *tripSpeed, *tripFuzzy, *tripCut, *tripRes, *tripMode, *fType, *cutoff, *reso, *fDrive, *tone, *bits, *downs, *crushMix, *clip, *polyMode, *voices, *glide, *bend, *velo, *drift, *midiPitch, *midiCut, *warmth, *width; } P {};
     std::array<std::atomic<float>*, 8> muteP {};
     juce::Array<juce::RangedAudioParameter*> paramList;
 

@@ -16,6 +16,15 @@ static Typeface::Ptr typefaceMedium()
     return t;
 }
 
+static Typeface::Ptr typefaceSyne (bool bold)
+{
+    static Typeface::Ptr r = Typeface::createSystemTypefaceFor (ZujkaBinary::SyneRegular_ttf, ZujkaBinary::SyneRegular_ttfSize);
+    static Typeface::Ptr b = Typeface::createSystemTypefaceFor (ZujkaBinary::SyneExtraBold_ttf, ZujkaBinary::SyneExtraBold_ttfSize);
+    return bold ? b : r;
+}
+Font ZFonts::brandRegular (float h) { return Font (FontOptions (typefaceSyne (false)).withHeight (h)); }
+Font ZFonts::brandBold (float h)    { return Font (FontOptions (typefaceSyne (true)).withHeight (h)); }
+
 Font ZFonts::bold (float h, float k)
 {
     return Font (FontOptions (typefaceBold()).withHeight (h).withKerningFactor (k));
@@ -45,14 +54,14 @@ void ZujkaLookAndFeel::drawCopperKnob (Graphics& g, Point<float> c, float r, flo
     g.setColour (Colours::black.withAlpha (0.45f));
     g.fillEllipse (c.x - r * 1.02f, c.y - r * 0.93f, r * 2.08f, r * 2.12f);
 
-    // skirt (darker copper ring with knurling)
-    ColourGradient skirt (ZC::copperLite, c.x - r * 0.7f, c.y - r * 0.8f,
-                          ZC::copperDark, c.x + r * 0.6f, c.y + r * 0.9f, false);
-    skirt.addColour (0.5, ZC::copper);
+    // skirt (cashmere ring with knurling)
+    ColourGradient skirt (ZC::knobLite, c.x - r * 0.7f, c.y - r * 0.8f,
+                          ZC::knobDark, c.x + r * 0.6f, c.y + r * 0.9f, false);
+    skirt.addColour (0.5, ZC::knobMid);
     g.setGradientFill (skirt);
     g.fillEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f);
 
-    g.setColour (Colours::black.withAlpha (0.22f));
+    g.setColour (Colours::black.withAlpha (0.13f));
     const int knurls = 40;
     for (int i = 0; i < knurls; ++i)
     {
@@ -64,8 +73,8 @@ void ZujkaLookAndFeel::drawCopperKnob (Graphics& g, Point<float> c, float r, flo
 
     // machined top face
     const float rt = r * 0.76f;
-    ColourGradient top (Colour (0xffd99463), c.x - rt * 0.6f, c.y - rt * 0.8f,
-                        Colour (0xff8c4c27), c.x + rt * 0.5f, c.y + rt * 0.9f, false);
+    ColourGradient top (Colour (0xfffbf8f3), c.x - rt * 0.6f, c.y - rt * 0.8f,
+                        Colour (0xffcdbfa9), c.x + rt * 0.5f, c.y + rt * 0.9f, false);
     g.setGradientFill (top);
     g.fillEllipse (c.x - rt, c.y - rt, rt * 2.0f, rt * 2.0f);
 
@@ -73,24 +82,24 @@ void ZujkaLookAndFeel::drawCopperKnob (Graphics& g, Point<float> c, float r, flo
     for (int i = 1; i < 6; ++i)
     {
         const float rr = rt * (float) i / 6.0f;
-        g.setColour (Colours::white.withAlpha (i % 2 ? 0.05f : 0.03f));
+        g.setColour (Colours::black.withAlpha (i % 2 ? 0.035f : 0.02f));
         g.drawEllipse (c.x - rr, c.y - rr, rr * 2.0f, rr * 2.0f, 0.7f);
     }
     // specular highlight
-    ColourGradient spec (Colours::white.withAlpha (0.28f), c.x - rt * 0.4f, c.y - rt * 0.7f,
+    ColourGradient spec (Colours::white.withAlpha (0.35f), c.x - rt * 0.4f, c.y - rt * 0.7f,
                          Colours::transparentWhite, c.x, c.y, true);
     g.setGradientFill (spec);
     g.fillEllipse (c.x - rt, c.y - rt, rt * 2.0f, rt * 2.0f);
 
-    g.setColour (Colours::black.withAlpha (0.35f));
+    g.setColour (Colours::black.withAlpha (0.18f));
     g.drawEllipse (c.x - rt, c.y - rt, rt * 2.0f, rt * 2.0f, 0.8f);
 
     // pointer
     const auto pIn  = c.getPointOnCircumference (rt * 0.18f, angle);
     const auto pOut = c.getPointOnCircumference (r * 0.93f, angle);
-    g.setColour (Colours::black.withAlpha (0.45f));
-    g.drawLine (Line<float> (pIn, pOut).withShortenedStart (0.0f), jmax (1.6f, r * 0.11f) + 1.2f);
-    g.setColour (ZC::white);
+    g.setColour (Colours::white.withAlpha (0.35f));
+    g.drawLine (Line<float> (pIn.translated (0.6f, 0.8f), pOut.translated (0.6f, 0.8f)), jmax (1.4f, r * 0.08f) + 0.8f);
+    g.setColour (ZC::pointer);
     g.drawLine ({ pIn, pOut }, jmax (1.4f, r * 0.08f));
 
     if (learning)

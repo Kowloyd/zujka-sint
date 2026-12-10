@@ -44,6 +44,7 @@ namespace ID
     inline constexpr const char* bits     = "bits";
     inline constexpr const char* downs    = "downs";
     inline constexpr const char* crushMix = "crushMix";
+    inline constexpr const char* clip     = "clip";
 
     // Voice
     inline constexpr const char* polyMode  = "polyMode";
@@ -141,6 +142,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     fl (ID::bits,     "Bits",       { 1.0f, 16.0f, 0.01f }, 16.0f, "bit", 1);
     fl (ID::downs,    "Downsample", { 1.0f, 50.0f, 0.01f, 0.5f }, 1.0f, "x", 1);
     fl (ID::crushMix, "Crush Mix",  { 0.0f, 1.0f }, 0.0f, "", 2);
+    fl (ID::clip,     "Clip",       { 0.0f, 1.0f }, 0.0f, "", 2);
 
     // Voice
     ch (ID::polyMode, "Voice Mode", Choices::polyMode, 1);

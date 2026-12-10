@@ -30,14 +30,10 @@ endif()
 # ---- Resources (fonts) --------------------------------------------------
 set(ZUJKA_RESOURCES
     Resources/Fonts/Montserrat-ExtraBold.ttf
-    Resources/Fonts/Montserrat-Medium.ttf)
-# Drop the fiftyONE3 logo in as Resources/logo.png and it is used automatically.
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/logo.png)
-    list(APPEND ZUJKA_RESOURCES Resources/logo.png)
-    set(ZUJKA_HAS_LOGO 1)
-else()
-    set(ZUJKA_HAS_LOGO 0)
-endif()
+    Resources/Fonts/Montserrat-Medium.ttf
+    Resources/Fonts/Syne-Regular.ttf
+    Resources/Fonts/Syne-ExtraBold.ttf
+    Resources/logo.png)
 juce_add_binary_data(ZujkaData NAMESPACE ZujkaBinary SOURCES ${ZUJKA_RESOURCES})
 set_target_properties(ZujkaData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
@@ -76,8 +72,7 @@ set(ZUJKA_DEFINES
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_DISPLAY_SPLASH_SCREEN=0
-    ZUJKA_HAS_LOGO=${ZUJKA_HAS_LOGO})
+    JUCE_DISPLAY_SPLASH_SCREEN=0)
 
 target_compile_definitions(ZujkaSint PUBLIC ${ZUJKA_DEFINES})
 

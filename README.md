@@ -11,13 +11,13 @@ Svi zvukovi se **sintetizuju u realnom vremenu**, bez sampleova, pa je plugin ma
 | Sekcija | Šta radi |
 |---|---|
 | **SCANNER** | Veliki dial pretapa (equal-power) 8 zvukova odabrane banke. Klik na ime = mute, Shift+klik = solo, Alt+klik = dial na taj zvuk. Bakarna tačka pokazuje stvarnu poziciju (sekvencer/fuzzy). |
-| **BANKE** | LAB (white, pink, brown, beat, sweep, hum, clock, whine) · ETHER (shortwave, modem, wind, feedback, hetero, numbers, antenna, static) · MAGNET (mains, motor, coil, geiger, tape, relay, drone, rumble) · DUST (vinyl, rain, hiss, breath, sparks, surf, fire, organ) |
+| **BANKE** | LAB (white, pink, brown, blue, violet, velvet, digital, hum) · ETHER (shortwave, modem, wind, feedback, hetero, numbers, antenna, static) · MAGNET (mains, motor, coil, geiger, tape, relay, clip, rumble) · DUST (vinyl, clicks, hiss, fire, sparks, glitch, rain, surf) |
 | **SEQUENCER** | Pomjera dial kroz zvukove koji nisu mutirani: FWD/BACK/PING/RAND, Rate (Hz) ili sync na DAW (1/1 do 1/32, triole), Glide, Fuzzy (nervozno drhtanje diala), RND = nasumičan pattern. |
 | **PERFORMANCE** | Level (prije efekata), Pitch ±24 st, Attack, Release, Out Gain (poslije efekata). TRIGGER: dron bez klavijature (FREE), ili HOST = svira dok DAW svira. |
 | **VOICE** | MONO (legato + glide) / POLY do 4 glasa, Glide, Bend range, Velocity, Drift (analogno lutanje pitcha i filtera po glasu), M>PITCH (note mijenjaju pitch/brzinu izvora), M>CUT (key-tracking filtera). |
 | **FILTER** | LP / HP / BP / NOTCH, nelinearni (topli) SVF, Cutoff, Resonance, Drive, **TONE** (rezonator naštiman na notu, pravi sviriv ton od šuma). |
 | **TRIP** | Spora modulacija: PENDULUM ili RANDOM, Speed, Fuzzy, > Cutoff, > Reso (bipolarno). |
-| **CRUSHER** | Bits, Downsample, Mix. |
+| **CRUSHER** | Bits, Downsample, Mix, Clip (tvrdo digitalno klipovanje). |
 | **COLOUR** | Warmth (traka/transformator: head bump, asimetrična saturacija, mekši vrh), Width (mono-kompatibilno proširenje). |
 
 **MIDI**: note, velocity, pitch bend, sustain pedala, aftertouch (> cutoff).
@@ -42,8 +42,7 @@ Instalacija: VST3 u `C:\Program Files\Common Files\VST3\` · `/Library/Audio/Plu
 AU u `/Library/Audio/Plug-ins/Components/`.
 
 ### Logo
-Stavi logo kao `Resources/logo.png` (1932×1932, original) i ponovo pokreni CMake: automatski se ugrađuje
-i maskira oblikom znaka. Bez fajla se crta vektorska silueta.
+Logo (`Resources/logo.png`) i natpis fiftyONE³ (Syne font) su isti kao na pedali CHESTITKA!.
 
 ### Test alat
 `-DZUJKA_BUILD_TOOLS=ON` gradi `ZujkaRender`: renderuje sve presete i svih 32 zvuka u WAV, provjerava NaN/klip,

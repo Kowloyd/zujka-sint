@@ -41,6 +41,7 @@ ZujkaProcessor::ZujkaProcessor()
     P.bits = raw (ID::bits);
     P.downs = raw (ID::downs);
     P.crushMix = raw (ID::crushMix);
+    P.clip = raw (ID::clip);
     P.polyMode = raw (ID::polyMode);
     P.voices = raw (ID::voices);
     P.glide = raw (ID::glide);
@@ -465,6 +466,18 @@ void ZujkaProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 
     // --- post (base rate): crusher, width, out gain -----------------------------
     crusher.process (L, R, numSamples, P.bits->load(), P.downs->load(), P.crushMix->load());
+    // CLIP: hard digital clipper, loudness compensated
+    if (const float cl = P.clip->load(); cl > 0.001f)
+    {
+        const float drive = 1.0f + cl * cl * 40.0f;
+        const float ceil = 0.75f;
+        const float comp = 1.0f / (0.6f + 0.4f * std::sqrt (drive));
+        for (int i = 0; i < numSamples; ++i)
+        {
+            L[i] = jlimit (-ceil, ceil, L[i] * drive) * jmax (comp, 0.55f) / ceil * 0.8f;
+            R[i] = jlimit (-ceil, ceil, R[i] * drive) * jmax (comp, 0.55f) / ceil * 0.8f;
+        }
+    }
     widthFx.process (L, R, numSamples, P.width->load());
 
     float peak = 0.0f;

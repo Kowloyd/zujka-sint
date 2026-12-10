@@ -14,6 +14,12 @@ namespace Colours_
     const juce::Colour copperLite { 0xffe8a774 };
     const juce::Colour copperDark { 0xff7a4322 };
     const juce::Colour ledOn      { 0xffff9d57 };
+    // knob body: white / cashmere
+    const juce::Colour knobLite   { 0xfff7f2ea };
+    const juce::Colour knobMid    { 0xffe2d6c4 };   // cashmere
+    const juce::Colour knobDark   { 0xffa99a83 };
+    const juce::Colour pointer    { 0xff2b2e32 };   // anthracite
+    const juce::Colour silkscreen { 0xffe9e4d8 };   // warm off-white print
 }
 namespace ZC = Colours_;
 
@@ -21,6 +27,8 @@ struct ZFonts
 {
     static juce::Font bold (float height, float kerning = 0.0f);
     static juce::Font medium (float height, float kerning = 0.0f);
+    static juce::Font brandRegular (float height);   // Syne – fiftyONE3 lettering
+    static juce::Font brandBold (float height);
 };
 
 class ZujkaLookAndFeel : public juce::LookAndFeel_V4
