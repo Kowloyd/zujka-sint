@@ -14,7 +14,7 @@ jobs:
           - name: Windows
             os: windows-latest
           - name: macOS-Universal      # Apple Silicon + Intel in one binary
-            os: macos-14
+            os: macos-latest
           - name: Linux
             os: ubuntu-22.04
     name: ${{ matrix.name }}
