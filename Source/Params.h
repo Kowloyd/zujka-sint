@@ -9,6 +9,7 @@ namespace ID
     inline constexpr const char* pitch    = "pitch";
     inline constexpr const char* outGain  = "outGain";
     inline constexpr const char* trigger  = "trigger";
+    inline constexpr const char* autopilot = "autopilot";
     inline constexpr const char* sync     = "sync";
     inline constexpr const char* attack   = "attack";
     inline constexpr const char* release  = "release";
@@ -106,6 +107,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     fl (ID::pitch,   "Pitch",    { -24.0f, 24.0f, 0.01f }, 0.0f, "st", 2);
     fl (ID::outGain, "Out Gain", { -24.0f, 24.0f, 0.1f }, 0.0f, "dB", 1);
     bo (ID::trigger, "Trigger",  false);
+    bo (ID::autopilot, "Autopilot", false);
     ch (ID::sync,    "Sync",     Choices::sync, 0);
     fl (ID::attack,  "Attack",   timeRange (0.001f, 10.0f), 0.01f, "s", 3);
     fl (ID::release, "Release",  timeRange (0.005f, 12.0f), 0.6f, "s", 3);

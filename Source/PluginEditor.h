@@ -134,6 +134,7 @@ private:
     ScanDial dial;
     VuMeter meter;
     juce::TextButton randomBtn { "RND" };
+    ZToggle* autopilotBtn = nullptr;
     juce::ComboBox presetBox, sizeBox;
     juce::String learningID;
     int lastBank = -1;

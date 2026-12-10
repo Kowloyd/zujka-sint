@@ -118,8 +118,32 @@ int main (int argc, char** argv)
             if (bad || rms < 1.0e-4) ++failures;
         }
 
+    // AUTOPILOT: no MIDI at all, must still produce sound
+    {
+        proc.setCurrentProgram (2);
+        proc.apvts.getParameter (ID::autopilot)->setValueNotifyingHost (1.0f);
+        proc.prepareToPlay (sr, block);
+        const int total = (int) sr * 12;
+        AudioBuffer<float> all (2, total), buf (2, block);
+        MidiBuffer none;
+        for (int pos = 0; pos < total; pos += block)
+        {
+            const int n = jmin (block, total - pos);
+            buf.setSize (2, n, false, false, true);
+            proc.processBlock (buf, none);
+            for (int c = 0; c < 2; ++c) all.copyFrom (c, pos, buf, c, 0, n);
+        }
+        const float rmsL = all.getRMSLevel (0, 0, total);
+        std::printf ("AUTOPILOT (no MIDI)  rms %6.1f dBFS  peak %6.2f dBFS\n", Decibels::gainToDecibels (rmsL, -120.0f),
+                     Decibels::gainToDecibels (all.getMagnitude (0, total), -120.0f));
+        if (rmsL < 1.0e-4f || all.getMagnitude (0, total) > 1.0f) ++failures;
+        writeWav (outDir.getChildFile ("AUTOPILOT.wav"), all, sr);
+        proc.apvts.getParameter (ID::autopilot)->setValueNotifyingHost (0.0f);
+    }
+
     // GUI snapshots
     proc.setCurrentProgram (2);
+    proc.apvts.getParameter (ID::autopilot)->setValueNotifyingHost (1.0f);
     for (float s : { 0.5f, 1.0f })
     {
         proc.uiScale = s;

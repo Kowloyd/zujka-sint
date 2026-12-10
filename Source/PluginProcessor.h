@@ -68,10 +68,11 @@ private:
     // engine
     void renderChunk (float* L, float* R, int n, double ppqAtStart, bool playing, double bpm);
     void updateSequencer (int n, double ppqAtStart, bool playing, double bpm);
+    void runAutopilot (int n, double ppqAtStart, bool playing, double bpm);
     int  findVoiceFor (int note);
 
     // direct pointers to the parameter values: no lookups/allocations on the audio thread
-    struct ParamPtrs { std::atomic<float> *level, *pitch, *outGain, *trigger, *sync, *attack, *release, *bank, *scan, *seqOn, *seqRate, *seqDiv, *seqMode, *seqGlide, *fuzzy, *tripSpeed, *tripFuzzy, *tripCut, *tripRes, *tripMode, *fType, *cutoff, *reso, *fDrive, *tone, *bits, *downs, *crushMix, *clip, *polyMode, *voices, *glide, *bend, *velo, *drift, *midiPitch, *midiCut, *warmth, *width; } P {};
+    struct ParamPtrs { std::atomic<float> *level, *pitch, *outGain, *trigger, *autopilot, *sync, *attack, *release, *bank, *scan, *seqOn, *seqRate, *seqDiv, *seqMode, *seqGlide, *fuzzy, *tripSpeed, *tripFuzzy, *tripCut, *tripRes, *tripMode, *fType, *cutoff, *reso, *fDrive, *tone, *bits, *downs, *crushMix, *clip, *polyMode, *voices, *glide, *bend, *velo, *drift, *midiPitch, *midiCut, *warmth, *width; } P {};
     std::array<std::atomic<float>*, 8> muteP {};
     juce::Array<juce::RangedAudioParameter*> paramList;
 
@@ -108,6 +109,18 @@ private:
     double seqPhase = 0.0;
     long long lastHostStep = -1;
     bool droneOn = false;
+
+    // AUTOPILOT: self-playing mode (no MIDI needed)
+    struct ApNote { int note = -1; int samplesLeft = 0; };
+    std::array<ApNote, maxPolyVoices> apNotes {};
+    bool apOn = false;
+    double apPhase = 0.0;
+    long long apLastStep = -1;
+    float apScanTarget = 0.0f, apScan = 0.0f, apCutOct = 0.0f;
+    zdsp::Wander apWander;
+public:
+    std::atomic<bool> displayAutopilot { false };
+private:
 
     juce::SmoothedValue<float> levelSm, outSm;
 

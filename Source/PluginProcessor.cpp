@@ -17,6 +17,7 @@ ZujkaProcessor::ZujkaProcessor()
     P.pitch = raw (ID::pitch);
     P.outGain = raw (ID::outGain);
     P.trigger = raw (ID::trigger);
+    P.autopilot = raw (ID::autopilot);
     P.sync = raw (ID::sync);
     P.attack = raw (ID::attack);
     P.release = raw (ID::release);
@@ -94,6 +95,7 @@ void ZujkaProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     trip.prepare (0xC0FFEEu, ctlRate);
     fuzzW.prepare (7.0f, ctlRate, 0xF00Du);
+    apWander.prepare (0.05f, ctlRate, 0xA070u);
     warmth.prepare (osRate);
     warmth.reset();
     crusher.reset();
@@ -287,7 +289,7 @@ void ZujkaProcessor::updateSequencer (int n, double ppq, bool playing, double bp
     }
     else
     {
-        const float target = P.scan->load();
+        const float target = apOn ? apScan : P.scan->load();
         scanSmooth += (1.0f - std::exp (-chunkSec / 0.02f)) * (target - scanSmooth);
         seqPos = scanSmooth;
         seqStep = jlimit (0, 7, (int) std::round (scanSmooth));
@@ -317,6 +319,88 @@ void ZujkaProcessor::updateSequencer (int n, double ppq, bool playing, double bp
     }
 }
 
+// =============================================================================
+//  AUTOPILOT – the instrument plays itself: a continuous bed of noise plus
+//  generated events in time with the DAW tempo, while the dial wanders through
+//  the sounds and the filter slowly breathes. No MIDI keyboard needed.
+// =============================================================================
+void ZujkaProcessor::runAutopilot (int n, double ppq, bool playing, double bpm)
+{
+    const bool on = P.autopilot->load() > 0.5f;
+    if (on != apOn)
+    {
+        apOn = on;
+        displayAutopilot.store (on);
+        if (on) { apScan = apScanTarget = P.scan->load(); apLastStep = -1; apPhase = 0.0; }
+        else
+            for (auto& a : apNotes)
+                if (a.note >= 0) { const int nn = a.note; a.note = -1; if (! keyDown[nn]) noteOff (nn); }
+    }
+    if (! apOn) return;
+
+    const float chunkSec = (float) n / (float) sr;
+
+    // count down the generated events
+    for (auto& a : apNotes)
+        if (a.note >= 0 && (a.samplesLeft -= n) <= 0)
+        {
+            const int nn = a.note; a.note = -1;
+            const bool stillUsed = std::any_of (apNotes.begin(), apNotes.end(), [nn] (const ApNote& o) { return o.note == nn; });
+            if (! stillUsed && ! keyDown[nn]) noteOff (nn);
+        }
+
+    // eighth-note clock: host tempo when the DAW plays, otherwise free at the same tempo
+    const double stepsPerBeat = 2.0;
+    bool step = false;
+    if (playing)
+    {
+        const long long s = (long long) std::floor (ppq * stepsPerBeat);
+        if (s != apLastStep) { apLastStep = s; step = true; }
+    }
+    else
+    {
+        apPhase += (bpm / 60.0) * stepsPerBeat * chunkSec;
+        if (apPhase >= 1.0) { apPhase -= std::floor (apPhase); step = true; }
+        apLastStep = -1;
+    }
+    const float stepSec = (float) (60.0 / jmax (20.0, bpm) / stepsPerBeat);
+
+    if (step)
+    {
+        // new event?
+        const int maxEv = (int) P.polyMode->load() == 0 ? 1 : (int) P.voices->load() + 1;
+        int active = 0;
+        for (auto& a : apNotes) active += a.note >= 0 ? 1 : 0;
+        if (active < maxEv && rng.uni() < 0.32f)
+        {
+            static const int offsets[] = { -12, -7, -5, 0, 0, 0, 2, 5, 7, 12, -24, 19 };
+            const int note = jlimit (12, 115, 60 + offsets[(int) (rng.uni() * 12.0f) % 12]);
+            const int steps = 1 + (int) (rng.uni() * rng.uni() * 16.0f);
+            for (auto& a : apNotes)
+                if (a.note < 0)
+                {
+                    a.note = note;
+                    a.samplesLeft = (int) (steps * stepSec * (float) sr);
+                    noteOn (note, 0.35f + 0.65f * rng.uni());
+                    break;
+                }
+        }
+        // occasionally pick another sound on the dial (only unmuted ones)
+        if (rng.uni() < 0.08f)
+        {
+            for (int tries = 0; tries < 8; ++tries)
+            {
+                const int s = (int) (rng.uni() * 8.0f) & 7;
+                if (muteP[(size_t) s]->load() < 0.5f) { apScanTarget = (float) s; break; }
+            }
+        }
+    }
+
+    // dial glides towards its target, filter breathes slowly
+    apScan += (1.0f - std::exp (-chunkSec / 1.2f)) * (apScanTarget - apScan);
+    apCutOct = apWander.next (0.05f, ctlRate) * 1.2f;
+}
+
 void ZujkaProcessor::randomiseSequence()
 {
     // called from the GUI: random mute pattern (at least 3 active) and mode
@@ -342,7 +426,8 @@ void ZujkaProcessor::renderChunk (float* L, float* R, int n, double ppq, bool pl
     if (polyMode != lastPolyMode) { if (lastPolyMode >= 0) allNotesOff (false); lastPolyMode = polyMode; }
 
     // --- drone / trigger (Free = button, Host = transport) ---------------------
-    const bool wantDrone = (int) P.sync->load() == 1 ? playing : P.trigger->load() > 0.5f;
+    runAutopilot (n, ppq, playing, bpm);
+    const bool wantDrone = apOn || ((int) P.sync->load() == 1 ? playing : P.trigger->load() > 0.5f);
     if (wantDrone != droneOn)
     {
         droneOn = wantDrone;
@@ -366,7 +451,7 @@ void ZujkaProcessor::renderChunk (float* L, float* R, int n, double ppq, bool pl
     vc.drive       = P.fDrive->load();
     vc.filterType  = (int) P.fType->load();
     vc.tone        = P.tone->load();
-    vc.tripCutOct  = t * P.tripCut->load() * 4.0f;
+    vc.tripCutOct  = t * P.tripCut->load() * 4.0f + (apOn ? apCutOct : 0.0f);
     vc.tripRes     = t * P.tripRes->load() * 0.6f;
     vc.velSens     = P.velo->load();
     vc.drift       = P.drift->load();

@@ -10,6 +10,7 @@ Svi zvukovi se **sintetizuju u realnom vremenu**, bez sampleova, pa je plugin ma
 
 | Sekcija | Šta radi |
 |---|---|
+| **AUTOPILOT** | Dugme lijevo ispod logoa (ON/OFF). Instrument svira sam, bez MIDI-ja: stalna podloga šuma + generisani događaji u tempu DAW-a (osmine; 100 BPM kad DAW ne svira), dial sam šeta kroz nemutirane zvukove, filter polako diše. Radi sa svim ostalim kontrolama i može se automatizovati/MIDI learn. |
 | **SCANNER** | Veliki dial pretapa (equal-power) 8 zvukova odabrane banke. Klik na ime = mute, Shift+klik = solo, Alt+klik = dial na taj zvuk. Bakarna tačka pokazuje stvarnu poziciju (sekvencer/fuzzy). |
 | **BANKE** | LAB (white, pink, brown, blue, violet, velvet, digital, hum) · ETHER (shortwave, modem, wind, feedback, hetero, numbers, antenna, static) · MAGNET (mains, motor, coil, geiger, tape, relay, clip, rumble) · DUST (vinyl, clicks, hiss, fire, sparks, glitch, rain, surf) |
 | **SEQUENCER** | Pomjera dial kroz zvukove koji nisu mutirani: FWD/BACK/PING/RAND, Rate (Hz) ili sync na DAW (1/1 do 1/32, triole), Glide, Fuzzy (nervozno drhtanje diala), RND = nasumičan pattern. |

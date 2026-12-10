@@ -173,6 +173,17 @@ void ZujkaLookAndFeel::drawToggleButton (Graphics& g, ToggleButton& b, bool high
     else g.setColour (Colour (0xff3d2a1f));
     g.fillEllipse (led);
 
+    if ((bool) b.getProperties().getWithDefault ("big", false))
+    {
+        // large ON/OFF switch (AUTOPILOT)
+        g.setColour (on ? ZC::white : ZC::whiteDim);
+        g.setFont (ZFonts::bold (12.5f, 0.12f));
+        g.drawText (b.getButtonText(), r.withTrimmedLeft (ls + 12.0f).withTrimmedRight (34.0f), Justification::centredLeft);
+        g.setColour (on ? ZC::ledOn : ZC::whiteDim.withAlpha (0.6f));
+        g.setFont (ZFonts::bold (10.0f, 0.1f));
+        g.drawText (on ? "ON" : "OFF", r.withTrimmedRight (8.0f), Justification::centredRight);
+        return;
+    }
     g.setColour (on ? ZC::white : ZC::whiteDim);
     g.setFont (ZFonts::bold (jmin (11.0f, r.getHeight() * 0.5f), 0.04f));
     g.drawFittedText (b.getButtonText(), r.withTrimmedLeft (ls + 10.0f).withTrimmedRight (3.0f).toNearestInt(),
