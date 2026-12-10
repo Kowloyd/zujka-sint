@@ -1,0 +1,55 @@
+# ZUJKA SINT
+
+**fiftyONE³** — analogno obojen instrument šuma za VST3 i AU (Windows, macOS Apple Silicon/Intel, Linux).
+Inspirisan mjernom laboratorijskom opremom i konceptom instrumenta Noises (AudioThing × Hainbach).
+Svi zvukovi se **sintetizuju u realnom vremenu**, bez sampleova, pa je plugin mali i lagan za CPU i RAM.
+
+![GUI](docs/gui.png)
+
+## Kako radi
+
+| Sekcija | Šta radi |
+|---|---|
+| **SCANNER** | Veliki dial pretapa (equal-power) 8 zvukova odabrane banke. Klik na ime = mute, Shift+klik = solo, Alt+klik = dial na taj zvuk. Bakarna tačka pokazuje stvarnu poziciju (sekvencer/fuzzy). |
+| **BANKE** | LAB (white, pink, brown, beat, sweep, hum, clock, whine) · ETHER (shortwave, modem, wind, feedback, hetero, numbers, antenna, static) · MAGNET (mains, motor, coil, geiger, tape, relay, drone, rumble) · DUST (vinyl, rain, hiss, breath, sparks, surf, fire, organ) |
+| **SEQUENCER** | Pomjera dial kroz zvukove koji nisu mutirani: FWD/BACK/PING/RAND, Rate (Hz) ili sync na DAW (1/1 do 1/32, triole), Glide, Fuzzy (nervozno drhtanje diala), RND = nasumičan pattern. |
+| **PERFORMANCE** | Level (prije efekata), Pitch ±24 st, Attack, Release, Out Gain (poslije efekata). TRIGGER: dron bez klavijature (FREE), ili HOST = svira dok DAW svira. |
+| **VOICE** | MONO (legato + glide) / POLY do 4 glasa, Glide, Bend range, Velocity, Drift (analogno lutanje pitcha i filtera po glasu), M>PITCH (note mijenjaju pitch/brzinu izvora), M>CUT (key-tracking filtera). |
+| **FILTER** | LP / HP / BP / NOTCH, nelinearni (topli) SVF, Cutoff, Resonance, Drive, **TONE** (rezonator naštiman na notu, pravi sviriv ton od šuma). |
+| **TRIP** | Spora modulacija: PENDULUM ili RANDOM, Speed, Fuzzy, > Cutoff, > Reso (bipolarno). |
+| **CRUSHER** | Bits, Downsample, Mix. |
+| **COLOUR** | Warmth (traka/transformator: head bump, asimetrična saturacija, mekši vrh), Width (mono-kompatibilno proširenje). |
+
+**MIDI**: note, velocity, pitch bend, sustain pedala, aftertouch (> cutoff).
+**MIDI learn**: desni klik na bilo koju kontrolu > *MIDI Learn*, pa pomjeri knob na kontroleru. Mapiranja se snimaju u projekat.
+Podrazumijevano: CC1 (mod wheel) > Scan, CC74 > Cutoff, CC71 > Resonance.
+**Veličina GUI-ja**: 50 / 75 / 100 / 125 / 150 / 200 % (meni SIZE) ili povlačenje donjeg desnog ugla. Proporcija je 19" rack 4U.
+
+## Build
+
+Potrebno: CMake ≥ 3.22, C++17 kompajler (Visual Studio 2022 / Xcode 15+ / GCC ili Clang). JUCE se automatski preuzima.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+```
+
+Rezultat: `build/ZujkaSint_artefacts/Release/` (VST3, AU na macOS-u, Standalone).
+Na macOS-u build je automatski **Universal** (arm64 + x86_64), minimalno macOS 10.13.
+GitHub Actions (`.github/workflows/build.yml`) gradi sve tri platforme na svaki push.
+
+Instalacija: VST3 u `C:\Program Files\Common Files\VST3\` · `/Library/Audio/Plug-ins/VST3/` · `~/.vst3/`;
+AU u `/Library/Audio/Plug-ins/Components/`.
+
+### Logo
+Stavi logo kao `Resources/logo.png` (1932×1932, original) i ponovo pokreni CMake: automatski se ugrađuje
+i maskira oblikom znaka. Bez fajla se crta vektorska silueta.
+
+### Test alat
+`-DZUJKA_BUILD_TOOLS=ON` gradi `ZujkaRender`: renderuje sve presete i svih 32 zvuka u WAV, provjerava NaN/klip,
+mjeri CPU i snima GUI na 50 % i 100 %.
+
+## Licence
+- JUCE: AGPLv3 ili komercijalna JUCE licenca (za zatvoreni komercijalni plugin potrebna je JUCE licenca).
+- VST3 SDK: MIT (od 3.8). VST je zaštićeni znak Steinberg Media Technologies GmbH.
+- Montserrat font: SIL Open Font License 1.1 (`Resources/Fonts/OFL.txt`).

@@ -1,0 +1,50 @@
+name: Build ZUJKA SINT
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: macOS-Universal      # Apple Silicon + Intel in one binary
+            os: macos-14
+          - name: Linux
+            os: ubuntu-22.04
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxext-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Collect plugins
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp -R build/ZujkaSint_artefacts/Release/VST3/*.vst3 dist/
+          if [ -d build/ZujkaSint_artefacts/Release/AU ]; then cp -R build/ZujkaSint_artefacts/Release/AU/*.component dist/; fi
+          cp -R build/ZujkaSint_artefacts/Release/Standalone/* dist/ || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZujkaSint-${{ matrix.name }}
+          path: dist

@@ -1,0 +1,136 @@
+// Offline test tool: renders audio for every factory preset, measures CPU cost,
+// checks for NaN/Inf/clipping and saves GUI snapshots at several scales.
+#include <juce_audio_utils/juce_audio_utils.h>
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+using namespace juce;
+
+static void writeWav (const File& f, const AudioBuffer<float>& b, double sr)
+{
+    f.deleteFile();
+    WavAudioFormat wav;
+    if (auto out = std::unique_ptr<AudioFormatWriter> (wav.createWriterFor (new FileOutputStream (f), sr, 2, 24, {}, 0)))
+        out->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+}
+
+int main (int argc, char** argv)
+{
+    ScopedJuceInitialiser_GUI init;
+    const File outDir = File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "render_out");
+    outDir.createDirectory();
+
+    const double sr = 48000.0;
+    const int block = 256;
+    int failures = 0;
+
+    ZujkaProcessor proc;
+    proc.setPlayConfigDetails (0, 2, sr, block);
+    proc.prepareToPlay (sr, block);
+
+    for (int prog = 0; prog < proc.getNumPrograms(); ++prog)
+    {
+        proc.setCurrentProgram (prog);
+        proc.prepareToPlay (sr, block);
+        const int seconds = 6;
+        const int total = (int) sr * seconds;
+        AudioBuffer<float> all (2, total);
+        AudioBuffer<float> buf (2, block);
+
+        // C3 chord, then a melody line, then release
+        const int notes[] = { 48, 55, 60, 64 };
+        double cpu = 0.0;
+        for (int pos = 0; pos < total; pos += block)
+        {
+            MidiBuffer midi;
+            const int n = jmin (block, total - pos);
+            auto at = [&] (double sec) { const int s = (int) (sec * sr) - pos; return s >= 0 && s < n ? s : -1; };
+            for (int i = 0; i < 4; ++i)
+            {
+                if (int s = at (0.05 + i * 0.01); s >= 0) midi.addEvent (MidiMessage::noteOn (1, notes[i], (uint8) 100), s);
+                if (int s = at (2.5); s >= 0) midi.addEvent (MidiMessage::noteOff (1, notes[i]), s);
+            }
+            const int mel[] = { 60, 63, 67, 70, 72 };
+            for (int i = 0; i < 5; ++i)
+            {
+                if (int s = at (3.0 + i * 0.4); s >= 0) midi.addEvent (MidiMessage::noteOn (1, mel[i], (uint8) 90), s);
+                if (int s = at (3.35 + i * 0.4); s >= 0) midi.addEvent (MidiMessage::noteOff (1, mel[i]), s);
+            }
+            if (int s = at (1.0); s >= 0) midi.addEvent (MidiMessage::controllerEvent (1, 1, 64), s);   // mod wheel -> scan
+            if (int s = at (1.5); s >= 0) midi.addEvent (MidiMessage::pitchWheel (1, 12000), s);
+            if (int s = at (2.0); s >= 0) midi.addEvent (MidiMessage::pitchWheel (1, 8192), s);
+
+            buf.setSize (2, n, false, false, true);
+            const auto t0 = Time::getHighResolutionTicks();
+            proc.processBlock (buf, midi);
+            cpu += Time::highResolutionTicksToSeconds (Time::getHighResolutionTicks() - t0);
+            for (int c = 0; c < 2; ++c) all.copyFrom (c, pos, buf, c, 0, n);
+        }
+
+        float peak = 0.0f; double rms = 0.0; bool bad = false;
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < total; ++i)
+            {
+                const float v = all.getSample (c, i);
+                if (! std::isfinite (v)) bad = true;
+                peak = jmax (peak, std::abs (v));
+                rms += (double) v * v;
+            }
+        rms = std::sqrt (rms / (2.0 * total));
+        const String name = proc.getProgramName (prog);
+        std::printf ("%-18s peak %6.2f dBFS  rms %6.1f dBFS  CPU %5.2f %% of real time (4 voices)%s\n",
+                     name.toRawUTF8(), Decibels::gainToDecibels (peak, -120.0f),
+                     Decibels::gainToDecibels ((float) rms, -120.0f), 100.0 * cpu / seconds,
+                     bad ? "  ** NaN/Inf **" : "");
+        if (bad || peak > 1.0f || rms < 1.0e-4) ++failures;
+        writeWav (outDir.getChildFile (String (prog) + "_" + name.replaceCharacter (' ', '_') + ".wav"), all, sr);
+    }
+
+    // every bank / slot alone with tone 0 – sanity per source
+    proc.setCurrentProgram (0);
+    for (int bank = 0; bank < 4; ++bank)
+        for (int slot = 0; slot < 8; ++slot)
+        {
+            proc.apvts.getParameter (ID::bank)->setValueNotifyingHost (proc.apvts.getParameter (ID::bank)->convertTo0to1 ((float) bank));
+            proc.apvts.getParameter (ID::scan)->setValueNotifyingHost (proc.apvts.getParameter (ID::scan)->convertTo0to1 ((float) slot));
+            proc.prepareToPlay (sr, block);
+            AudioBuffer<float> buf (2, block);
+            float peak = 0.0f; double rms = 0.0; bool bad = false;
+            const int blocks = (int) (sr * 1.0 / block);
+            for (int b = 0; b < blocks; ++b)
+            {
+                MidiBuffer midi;
+                if (b == 0) midi.addEvent (MidiMessage::noteOn (1, 60, (uint8) 127), 0);
+                proc.processBlock (buf, midi);
+                if (b > blocks / 4)
+                    for (int c = 0; c < 2; ++c)
+                        for (int i = 0; i < block; ++i)
+                        {
+                            const float v = buf.getSample (c, i);
+                            bad |= ! std::isfinite (v); peak = jmax (peak, std::abs (v)); rms += (double) v * v;
+                        }
+            }
+            proc.processBlock (buf, *std::make_unique<MidiBuffer>());
+            MidiBuffer off; off.addEvent (MidiMessage::allSoundOff (1), 0); proc.processBlock (buf, off);
+            rms = std::sqrt (rms / (2.0 * block * blocks * 0.75));
+            std::printf ("  bank %d slot %d %-10s peak %6.1f  rms %6.1f dBFS%s\n", bank, slot, zdsp::slotDef (bank, slot).name,
+                         Decibels::gainToDecibels (peak, -120.0f), Decibels::gainToDecibels ((float) rms, -120.0f), bad ? " NaN!" : "");
+            if (bad || rms < 1.0e-4) ++failures;
+        }
+
+    // GUI snapshots
+    proc.setCurrentProgram (2);
+    for (float s : { 0.5f, 1.0f })
+    {
+        proc.uiScale = s;
+        std::unique_ptr<AudioProcessorEditor> ed (proc.createEditor());
+        ed->setSize (roundToInt (ZujkaEditor::baseW * s), roundToInt (ZujkaEditor::baseH * s));
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+        FileOutputStream os (outDir.getChildFile ("gui_" + String (roundToInt (s * 100)) + ".png"));
+        os.setPosition (0); os.truncate();
+        PNGImageFormat().writeImageToStream (img, os);
+    }
+
+    std::printf ("%s (%d failures)\n", failures == 0 ? "ALL OK" : "PROBLEMS", failures);
+    return failures == 0 ? 0 : 1;
+}
