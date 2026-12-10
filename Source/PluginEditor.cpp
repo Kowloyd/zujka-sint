@@ -159,6 +159,28 @@ void ScanDial::paint (Graphics& g)
 }
 
 // =============================================================================
+//  BpmBox
+// =============================================================================
+void BpmBox::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (0.5f);
+    const bool learning = (bool) getProperties().getWithDefault ("learning", false);
+    g.setColour (ZC::recess);
+    g.fillRoundedRectangle (r, 3.0f);
+    g.setColour (learning ? ZC::ledOn : (isMouseOverOrDragging() ? ZC::copper : ZC::line));
+    g.drawRoundedRectangle (r, 3.0f, learning ? 1.6f : 1.0f);
+
+    // while synced the DAW tempo is shown; otherwise the own tempo (this slider)
+    const float bpm = hostTempo ? shownBpm : (float) getValue();
+    g.setColour (hostTempo ? ZC::whiteDim : ZC::white);
+    g.setFont (ZFonts::bold (14.0f));
+    g.drawText (String (bpm, 1), r.withTrimmedRight (26.0f), Justification::centredRight);
+    g.setColour (hostTempo ? ZC::whiteDim : ZC::copperLite);
+    g.setFont (ZFonts::bold (8.5f, 0.1f));
+    g.drawText (hostTempo ? "DAW" : "BPM", r.withTrimmedRight (3.0f), Justification::centredRight);
+}
+
+// =============================================================================
 //  VuMeter – analogue output meter, test-equipment style
 // =============================================================================
 void VuMeter::setLevel (float peak)
@@ -560,6 +582,23 @@ ZujkaEditor::ZujkaEditor (ZujkaProcessor& p)
     stepSeqBtn->getProperties().set ("big", true);
     stepSeqBtn->getProperties().set ("noOnOff", true);
     panel.addAndMakeVisible (stepEditBtn);
+
+    // SYNC TEMPO + own tempo
+    syncBtn = toggle (ID::tempoSync, "SYNC");
+    syncBtn->setTooltip ("SYNC TEMPO: ON = follow the DAW tempo, OFF = use your own tempo");
+    syncBtn->getProperties().set ("big", true);
+    syncBtn->getProperties().set ("noOnOff", true);
+    bpmBox.setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
+    bpmBox.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+    bpmBox.setMouseDragSensitivity (400);
+    bpmBox.setPopupMenuEnabled (false);
+    bpmBox.setTooltip ("Own tempo (used when SYNC is off): drag up/down or scroll, double-click = 120");
+    bpmBox.onPopup = [this] { showParamMenu (ID::tempo, &bpmBox); };
+    bpmAtt = std::make_unique<APVTS::SliderAttachment> (proc.apvts, ID::tempo, bpmBox);
+    bpmBox.setDoubleClickReturnValue (true, 120.0);
+    bpmBox.onValueChange = [this] { bpmBox.repaint(); };
+    panel.addAndMakeVisible (bpmBox);
+    byID[ID::tempo] = &bpmBox;
     stepEditBtn.setTooltip ("Open the 16-step sequencer");
 
     // PERFORMANCE
@@ -724,6 +763,8 @@ void ZujkaEditor::layout()
     randomBtnMode->setBounds (logoArea.getX() + 22, top + 264, logoArea.getWidth() - 44, 34);
     stepSeqBtn->setBounds (logoArea.getX() + 22, top + 306, logoArea.getWidth() - 44 - 40, 34);
     stepEditBtn.setBounds (logoArea.getRight() - 22 - 36, top + 306, 36, 34);
+    syncBtn->setBounds (logoArea.getX() + 22, top + 348, 64, 34);
+    bpmBox.setBounds (logoArea.getX() + 22 + 70, top + 348, logoArea.getWidth() - 44 - 70, 34);
     titleArea = { 1390, top, 180, baseH - 2 * top };
 
     // ---- left block -----------------------------------------------------------
@@ -1013,6 +1054,13 @@ void ZujkaEditor::timerCallback()
     if (stOn && ! lastStOn) { stepPanel->setVisible (true); stepPanel->toFront (false); }
     lastStOn = stOn;
     if (stepPanel->isVisible()) stepPanel->update();
+
+    const float bpmNow = proc.displayBpm.load();
+    const bool hostNow = proc.displayHostTempo.load();
+    if (std::abs (bpmNow - bpmBox.shownBpm) > 0.05f || hostNow != bpmBox.hostTempo)
+    {
+        bpmBox.shownBpm = bpmNow; bpmBox.hostTempo = hostNow; bpmBox.repaint();
+    }
 
     const int st = proc.displaySeqStep.load();
     if (st != seqStep) { seqStep = st; panel.repaint (seqLedArea.expanded (10)); }

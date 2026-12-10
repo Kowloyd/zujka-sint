@@ -14,6 +14,8 @@ namespace ID
 
     // 16-step sequencer (all IDs start with "st": they survive preset changes)
     inline constexpr const char* stOn    = "stOn";
+    inline constexpr const char* tempoSync = "tempoSync";
+    inline constexpr const char* tempo     = "tempo";
     inline constexpr const char* stRate  = "stRate";
     inline constexpr const char* stSteps = "stSteps";
     inline constexpr const char* stSwing = "stSwing";
@@ -128,6 +130,10 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     bo (ID::trigger, "Trigger",  false);
     bo (ID::autopilot, "Autopilot", false);
     bo (ID::randomMode, "Random", false);
+
+    // tempo: follow the DAW or run at your own BPM
+    bo (ID::tempoSync, "Sync Tempo", true);
+    fl (ID::tempo, "Tempo", { 30.0f, 300.0f, 0.1f }, 120.0f, "BPM", 1);
 
     // 16-step sequencer
     bo (ID::stOn,    "Step Seq On", false);

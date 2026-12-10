@@ -62,7 +62,9 @@ public:
     void randomStep();
     void randomisePattern();
     void clearPattern();
-    std::atomic<int> displayStep { -1 };       // current 16-step position for the GUI
+    std::atomic<int> displayStep { -1 };
+    std::atomic<float> displayBpm { 120.0f };   // tempo actually used by the clocks
+    std::atomic<bool> displayHostTempo { false };       // current 16-step position for the GUI
     std::atomic<int> randomFlash { 0 };   // GUI blink counter
 
 private:
@@ -82,6 +84,7 @@ private:
     void runRandomClock (int n, double ppqAtStart, bool playing, double bpm);
     void runStepSeq (int n, double ppqAtStart, bool playing, double bpm);
     bool stRunning = false;
+    bool clockFollowsHost = true;
     double stPos = 0.0;
     long long stLastStep = LLONG_MIN;
     std::array<ApNote, maxPolyVoices> stNotes {};
@@ -95,7 +98,7 @@ private:
     int  findVoiceFor (int note);
 
     // direct pointers to the parameter values: no lookups/allocations on the audio thread
-    struct ParamPtrs { std::atomic<float> *level, *pitch, *outGain, *trigger, *autopilot, *randomMode, *stOn, *stRate, *stSteps, *stSwing, *sync, *attack, *release, *bank, *scan, *seqOn, *seqRate, *seqDiv, *seqMode, *seqGlide, *fuzzy, *tripSpeed, *tripFuzzy, *tripCut, *tripRes, *tripMode, *fType, *cutoff, *reso, *fDrive, *tone, *bits, *downs, *crushMix, *clip, *polyMode, *voices, *glide, *bend, *velo, *drift, *midiPitch, *midiCut, *warmth, *width; } P {};
+    struct ParamPtrs { std::atomic<float> *level, *pitch, *outGain, *trigger, *autopilot, *randomMode, *stOn, *tempoSync, *tempo, *stRate, *stSteps, *stSwing, *sync, *attack, *release, *bank, *scan, *seqOn, *seqRate, *seqDiv, *seqMode, *seqGlide, *fuzzy, *tripSpeed, *tripFuzzy, *tripCut, *tripRes, *tripMode, *fType, *cutoff, *reso, *fDrive, *tone, *bits, *downs, *crushMix, *clip, *polyMode, *voices, *glide, *bend, *velo, *drift, *midiPitch, *midiCut, *warmth, *width; } P {};
     std::array<std::atomic<float>*, 8> muteP {};
     std::array<std::atomic<float>*, 16> stGateP {}, stVolP {}, stPitchP {}, stDurP {};
     juce::Array<juce::RangedAudioParameter*> paramList;

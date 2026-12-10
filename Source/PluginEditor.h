@@ -79,6 +79,15 @@ public:
     bool seqRunning = false;
 };
 
+// Tempo read-out you can drag (own tempo) – shows the DAW tempo while SYNC is on.
+class BpmBox : public ZSlider
+{
+public:
+    void paint (juce::Graphics&) override;
+    float shownBpm = 120.0f;
+    bool hostTempo = false;
+};
+
 class VuMeter : public juce::Component
 {
 public:
@@ -201,6 +210,9 @@ private:
     ZToggle* randomBtnMode = nullptr;
     ZToggle* stepSeqBtn = nullptr;
     juce::TextButton stepEditBtn { "EDIT" };
+    ZToggle* syncBtn = nullptr;
+    BpmBox bpmBox;
+    std::unique_ptr<APVTS::SliderAttachment> bpmAtt;
     std::unique_ptr<StepSeqPanel> stepPanel;
     bool lastStOn = false;
     juce::ComboBox presetBox, sizeBox;

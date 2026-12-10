@@ -190,6 +190,27 @@ int main (int argc, char** argv)
         writeWav (outDir.getChildFile ("SEQUENCER.wav"), all, sr);
     }
 
+    // own tempo: count 16-step sequencer steps in 4 s at 60 and 180 BPM (1/16 -> 4 steps per beat)
+    for (float bpmTest : { 60.0f, 180.0f })
+    {
+        proc.apvts.getParameter (ID::tempoSync)->setValueNotifyingHost (0.0f);
+        proc.apvts.getParameter (ID::tempo)->setValueNotifyingHost (proc.apvts.getParameter (ID::tempo)->convertTo0to1 (bpmTest));
+        proc.apvts.getParameter (ID::stRate)->setValueNotifyingHost (proc.apvts.getParameter (ID::stRate)->convertTo0to1 (2.0f));
+        proc.prepareToPlay (sr, 64);
+        AudioBuffer<float> buf (2, 64); MidiBuffer none;
+        int changes = 0, last = -2;
+        for (int pos = 0; pos < (int) sr * 4; pos += 64)
+        {
+            proc.processBlock (buf, none);
+            const int st = proc.displayStep.load();
+            if (st != last) { ++changes; last = st; }
+        }
+        const int expected = (int) (bpmTest / 60.0f * 4.0f * 4.0f);
+        std::printf ("TEMPO %5.1f BPM: %d steps in 4 s (expected ~%d)\n", bpmTest, changes, expected);
+        if (std::abs (changes - expected) > 2) ++failures;
+    }
+    proc.apvts.getParameter (ID::tempoSync)->setValueNotifyingHost (1.0f);
+
     // GUI snapshots
     proc.setCurrentProgram (2);
     proc.apvts.getParameter (ID::autopilot)->setValueNotifyingHost (1.0f);

@@ -19,7 +19,7 @@ ZujkaProcessor::ZujkaProcessor()
     P.trigger = raw (ID::trigger);
     P.autopilot = raw (ID::autopilot);
     P.randomMode = raw (ID::randomMode);
-    P.stOn = raw (ID::stOn); P.stRate = raw (ID::stRate); P.stSteps = raw (ID::stSteps); P.stSwing = raw (ID::stSwing);
+    P.stOn = raw (ID::stOn); P.tempoSync = raw (ID::tempoSync); P.tempo = raw (ID::tempo); P.stRate = raw (ID::stRate); P.stSteps = raw (ID::stSteps); P.stSwing = raw (ID::stSwing);
     for (int i = 0; i < 16; ++i)
     {
         stGateP[(size_t) i]  = raw (ID::stGate (i));
@@ -283,7 +283,12 @@ void ZujkaProcessor::updateSequencer (int n, double ppq, bool playing, double bp
         {
             const long long step = (long long) std::floor (ppq * seqDivToStepsPerBeat ((int) P.seqDiv->load()));
             if (step != lastHostStep) { lastHostStep = step; advance(); }
-            (void) bpm;
+        }
+        else if ((int) P.sync->load() == 1)           // HOST division, but running on the own tempo
+        {
+            seqPhase += bpm / 60.0 * seqDivToStepsPerBeat ((int) P.seqDiv->load()) * chunkSec;
+            if (seqPhase >= 1.0) { seqPhase -= std::floor (seqPhase); advance(); }
+            lastHostStep = -1;
         }
         else
         {
@@ -437,9 +442,11 @@ void ZujkaProcessor::renderChunk (float* L, float* R, int n, double ppq, bool pl
     if (polyMode != lastPolyMode) { if (lastPolyMode >= 0) allNotesOff (false); lastPolyMode = polyMode; }
 
     // --- drone / trigger (Free = button, Host = transport) ---------------------
-    runStepSeq (n, ppq, playing, bpm);
-    runAutopilot (n, ppq, playing, bpm);
-    runRandomClock (n, ppq, playing, bpm);
+    // tempo clocks lock to the DAW position only while SYNC TEMPO is on
+    const bool clockPlaying = playing && clockFollowsHost;
+    runStepSeq (n, ppq, clockPlaying, bpm);
+    runAutopilot (n, ppq, clockPlaying, bpm);
+    runRandomClock (n, ppq, clockPlaying, bpm);
     const bool wantDrone = apOn || ((int) P.sync->load() == 1 ? playing : P.trigger->load() > 0.5f);
     if (wantDrone != droneOn)
     {
@@ -447,7 +454,7 @@ void ZujkaProcessor::renderChunk (float* L, float* R, int n, double ppq, bool pl
         if (droneOn) drone.noteOn (60, 1.0f, false, 0.0f); else drone.noteOff();
     }
 
-    updateSequencer (n, ppq, playing, bpm);
+    updateSequencer (n, ppq, clockPlaying, bpm);
 
     // --- trip modulation -----------------------------------------------------
     const float t = trip.advance (P.tripSpeed->load(), P.tripFuzzy->load(), (int) P.tripMode->load(), chunkSec);
@@ -535,14 +542,21 @@ void ZujkaProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
     float* R = work.getWritePointer (1);
 
     // host transport
-    bool playing = false; double ppq = 0.0, bpm = 120.0;
+    bool playing = false, hostHasTempo = false; double ppq = 0.0, hostBpm = 120.0;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
         {
             playing = pos->getIsPlaying();
             if (auto p = pos->getPpqPosition()) ppq = *p;
-            if (auto b = pos->getBpm()) bpm = *b;
+            if (auto b = pos->getBpm()) { hostBpm = *b; hostHasTempo = true; }
         }
+
+    // SYNC TEMPO on: follow the DAW tempo and position. Off: own tempo, free running.
+    const bool syncTempo = P.tempoSync->load() > 0.5f && hostHasTempo;
+    const double bpm = syncTempo ? hostBpm : (double) P.tempo->load();
+    clockFollowsHost = syncTempo;
+    displayBpm.store ((float) bpm);
+    displayHostTempo.store (syncTempo);
     const double ppqPerSample = bpm / 60.0 / sr;
 
     // render in control chunks, splitting at MIDI events (sample accurate)
