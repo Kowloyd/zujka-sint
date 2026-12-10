@@ -18,6 +18,7 @@ ZujkaProcessor::ZujkaProcessor()
     P.outGain = raw (ID::outGain);
     P.trigger = raw (ID::trigger);
     P.autopilot = raw (ID::autopilot);
+    P.randomMode = raw (ID::randomMode);
     P.sync = raw (ID::sync);
     P.attack = raw (ID::attack);
     P.release = raw (ID::release);
@@ -68,6 +69,8 @@ ZujkaProcessor::ZujkaProcessor()
     ccMap[1].store (indexOf (ID::scan));      // mod wheel   -> big dial
     ccMap[74].store (indexOf (ID::cutoff));   // brightness  -> cutoff
     ccMap[71].store (indexOf (ID::reso));     // timbre      -> resonance
+
+    startTimerHz (10);   // RANDOM mode is applied on the message thread
 }
 
 bool ZujkaProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -427,6 +430,7 @@ void ZujkaProcessor::renderChunk (float* L, float* R, int n, double ppq, bool pl
 
     // --- drone / trigger (Free = button, Host = transport) ---------------------
     runAutopilot (n, ppq, playing, bpm);
+    runRandomClock (n, ppq, playing, bpm);
     const bool wantDrone = apOn || ((int) P.sync->load() == 1 ? playing : P.trigger->load() > 0.5f);
     if (wantDrone != droneOn)
     {
@@ -639,11 +643,119 @@ void ZujkaProcessor::setCurrentProgram (int index)
 {
     if (! isPositiveAndBelow (index, getNumPrograms())) return;
     currentProgram = index;
+    loadPreset (index);
+}
+
+// Loads a factory preset but keeps the performance switches (AUTOPILOT, RANDOM)
+// and the output levels where the user put them.
+void ZujkaProcessor::loadPreset (int index)
+{
+    static const StringArray keep { ID::autopilot, ID::randomMode, ID::level, ID::outGain };
     for (auto* p : paramList)
-        p->setValueNotifyingHost (p->getDefaultValue());
+        if (! keep.contains (p->getParameterID()))
+            p->setValueNotifyingHost (p->getDefaultValue());
     for (auto& [id, v] : factoryPresets()[(size_t) index].values)
         if (auto* p = apvts.getParameter (id))
             p->setValueNotifyingHost (p->convertTo0to1 (v));
+}
+
+// =============================================================================
+//  RANDOM mode
+// =============================================================================
+void ZujkaProcessor::runRandomClock (int n, double ppq, bool playing, double bpm)
+{
+    const bool on = P.randomMode->load() > 0.5f;
+    if (on && ! rndWasOn) { randomPending.fetch_add (1); rndPhase = 0.0; rndLastBar = -1; }   // change at once when switched on
+    rndWasOn = on;
+    if (! on) return;
+
+    const double beatsPerChange = 16.0;                       // 4 bars of 4/4
+    if (playing)
+    {
+        const long long bar = (long long) std::floor (ppq / beatsPerChange);
+        if (rndLastBar >= 0 && bar != rndLastBar) randomPending.fetch_add (1);
+        rndLastBar = bar;
+    }
+    else
+    {
+        rndPhase += (bpm / 60.0) / beatsPerChange * (double) n / sr;
+        if (rndPhase >= 1.0) { rndPhase -= 1.0; randomPending.fetch_add (1); }
+        rndLastBar = -1;
+    }
+}
+
+void ZujkaProcessor::timerCallback()
+{
+    if (randomPending.exchange (0) > 0 && P.randomMode->load() > 0.5f)
+        randomStep();
+}
+
+void ZujkaProcessor::randomStep()
+{
+    auto& r = msgRandom;
+    auto set = [this] (const char* id, float v)
+    {
+        if (auto* p = apvts.getParameter (id))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (p->convertTo0to1 (v));
+            p->endChangeGesture();
+        }
+    };
+    auto setRaw = [this] (const String& id, float v01)
+    {
+        if (auto* p = apvts.getParameter (id)) { p->beginChangeGesture(); p->setValueNotifyingHost (v01); p->endChangeGesture(); }
+    };
+    auto logRange = [&r] (float lo, float hi) { return lo * std::pow (hi / lo, r.nextFloat()); };
+
+    if (r.nextFloat() < 0.4f)
+    {
+        // a random factory preset (not INIT, not the current one)
+        int idx = currentProgram;
+        while (idx == currentProgram && getNumPrograms() > 2) idx = 1 + r.nextInt (getNumPrograms() - 1);
+        currentProgram = idx;
+        loadPreset (idx);
+    }
+    else
+    {
+        // a random set of noise settings – never tonal (TONE stays at 0)
+        set (ID::bank, (float) r.nextInt (4));
+        set (ID::scan, r.nextFloat() * 7.0f);
+        int active = 0;
+        for (int i = 0; i < 8; ++i)
+        {
+            const bool m = r.nextFloat() < 0.35f;
+            active += m ? 0 : 1;
+            setRaw (ID::mute (i), m ? 1.0f : 0.0f);
+        }
+        if (active < 2) setRaw (ID::mute (r.nextInt (8)), 0.0f);
+        set (ID::seqOn, r.nextFloat() < 0.6f ? 1.0f : 0.0f);
+        set (ID::seqMode, (float) r.nextInt (4));
+        set (ID::seqRate, logRange (0.1f, 8.0f));
+        set (ID::seqGlide, r.nextFloat());
+        set (ID::fuzzy, r.nextFloat() * r.nextFloat());
+        set (ID::tripMode, (float) r.nextInt (2));
+        set (ID::tripSpeed, logRange (0.05f, 6.0f));
+        set (ID::tripFuzzy, r.nextFloat() * 0.8f);
+        set (ID::tripCut, r.nextFloat() * 1.4f - 0.7f);
+        set (ID::tripRes, r.nextFloat() * 0.8f - 0.4f);
+        set (ID::fType, (float) r.nextInt (4));
+        set (ID::cutoff, logRange (300.0f, 18000.0f));
+        set (ID::reso, r.nextFloat() * 0.6f);
+        set (ID::fDrive, r.nextFloat());
+        set (ID::tone, 0.0f);
+        const bool crush = r.nextFloat() < 0.4f;
+        set (ID::bits, crush ? 3.0f + r.nextFloat() * 10.0f : 16.0f);
+        set (ID::downs, crush ? 1.0f + r.nextFloat() * r.nextFloat() * 20.0f : 1.0f);
+        set (ID::crushMix, crush ? 0.3f + 0.7f * r.nextFloat() : 0.0f);
+        set (ID::clip, r.nextFloat() < 0.4f ? r.nextFloat() * 0.8f : 0.0f);
+        set (ID::warmth, r.nextFloat() * 0.9f);
+        set (ID::width, 0.3f + 0.7f * r.nextFloat());
+        set (ID::drift, r.nextFloat() * 0.7f);
+        set (ID::attack, logRange (0.002f, 1.5f));
+        set (ID::release, logRange (0.1f, 4.0f));
+    }
+    randomFlash.fetch_add (1);
 }
 
 void ZujkaProcessor::getStateInformation (MemoryBlock& dest)

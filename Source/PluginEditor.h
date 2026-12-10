@@ -135,6 +135,7 @@ private:
     VuMeter meter;
     juce::TextButton randomBtn { "RND" };
     ZToggle* autopilotBtn = nullptr;
+    ZToggle* randomBtnMode = nullptr;
     juce::ComboBox presetBox, sizeBox;
     juce::String learningID;
     int lastBank = -1;

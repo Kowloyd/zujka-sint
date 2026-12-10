@@ -141,9 +141,36 @@ int main (int argc, char** argv)
         proc.apvts.getParameter (ID::autopilot)->setValueNotifyingHost (0.0f);
     }
 
+    // RANDOM: several random steps must stay clean
+    {
+        proc.apvts.getParameter (ID::autopilot)->setValueNotifyingHost (1.0f);
+        proc.apvts.getParameter (ID::randomMode)->setValueNotifyingHost (1.0f);
+        proc.prepareToPlay (sr, block);
+        const int total = (int) sr * 24;
+        AudioBuffer<float> all (2, total), buf (2, block);
+        MidiBuffer none;
+        for (int pos = 0; pos < total; pos += block)
+        {
+            if (pos % (int) (sr * 3) < block) proc.randomStep();     // a change every 3 s
+            const int n = jmin (block, total - pos);
+            buf.setSize (2, n, false, false, true);
+            proc.processBlock (buf, none);
+            for (int c = 0; c < 2; ++c) all.copyFrom (c, pos, buf, c, 0, n);
+        }
+        bool bad = false;
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < total; ++i) bad |= ! std::isfinite (all.getSample (c, i));
+        const float rmsL = all.getRMSLevel (0, 0, total);
+        std::printf ("RANDOM + AUTOPILOT   rms %6.1f dBFS  peak %6.2f dBFS%s\n", Decibels::gainToDecibels (rmsL, -120.0f),
+                     Decibels::gainToDecibels (all.getMagnitude (0, total), -120.0f), bad ? " NaN!" : "");
+        if (bad || rmsL < 1.0e-4f || all.getMagnitude (0, total) > 1.0f) ++failures;
+        writeWav (outDir.getChildFile ("RANDOM_AUTOPILOT.wav"), all, sr);
+        proc.apvts.getParameter (ID::randomMode)->setValueNotifyingHost (0.0f);
+    }
+
     // GUI snapshots
     proc.setCurrentProgram (2);
     proc.apvts.getParameter (ID::autopilot)->setValueNotifyingHost (1.0f);
+    proc.apvts.getParameter (ID::randomMode)->setValueNotifyingHost (1.0f);
     for (float s : { 0.5f, 1.0f })
     {
         proc.uiScale = s;

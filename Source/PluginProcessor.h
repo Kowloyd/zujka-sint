@@ -5,13 +5,13 @@
 #include "dsp/Voice.h"
 #include "dsp/Fx.h"
 
-class ZujkaProcessor : public juce::AudioProcessor
+class ZujkaProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
     static constexpr int maxPolyVoices = 4;
 
     ZujkaProcessor();
-    ~ZujkaProcessor() override = default;
+    ~ZujkaProcessor() override { stopTimer(); }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -57,6 +57,10 @@ public:
 
     void randomiseSequence();
 
+    // RANDOM mode: every 4 bars a random preset or a random set of settings
+    void randomStep();
+    std::atomic<int> randomFlash { 0 };   // GUI blink counter
+
 private:
     // MIDI
     void handleMidi (const juce::MidiMessage&);
@@ -69,10 +73,18 @@ private:
     void renderChunk (float* L, float* R, int n, double ppqAtStart, bool playing, double bpm);
     void updateSequencer (int n, double ppqAtStart, bool playing, double bpm);
     void runAutopilot (int n, double ppqAtStart, bool playing, double bpm);
+    void runRandomClock (int n, double ppqAtStart, bool playing, double bpm);
+    void timerCallback() override;
+    void loadPreset (int index);
+    std::atomic<int> randomPending { 0 };
+    double rndPhase = 0.0;
+    long long rndLastBar = -1;
+    bool rndWasOn = false;
+    juce::Random msgRandom;
     int  findVoiceFor (int note);
 
     // direct pointers to the parameter values: no lookups/allocations on the audio thread
-    struct ParamPtrs { std::atomic<float> *level, *pitch, *outGain, *trigger, *autopilot, *sync, *attack, *release, *bank, *scan, *seqOn, *seqRate, *seqDiv, *seqMode, *seqGlide, *fuzzy, *tripSpeed, *tripFuzzy, *tripCut, *tripRes, *tripMode, *fType, *cutoff, *reso, *fDrive, *tone, *bits, *downs, *crushMix, *clip, *polyMode, *voices, *glide, *bend, *velo, *drift, *midiPitch, *midiCut, *warmth, *width; } P {};
+    struct ParamPtrs { std::atomic<float> *level, *pitch, *outGain, *trigger, *autopilot, *randomMode, *sync, *attack, *release, *bank, *scan, *seqOn, *seqRate, *seqDiv, *seqMode, *seqGlide, *fuzzy, *tripSpeed, *tripFuzzy, *tripCut, *tripRes, *tripMode, *fType, *cutoff, *reso, *fDrive, *tone, *bits, *downs, *crushMix, *clip, *polyMode, *voices, *glide, *bend, *velo, *drift, *midiPitch, *midiCut, *warmth, *width; } P {};
     std::array<std::atomic<float>*, 8> muteP {};
     juce::Array<juce::RangedAudioParameter*> paramList;
 

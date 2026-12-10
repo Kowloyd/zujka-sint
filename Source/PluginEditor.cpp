@@ -278,6 +278,9 @@ ZujkaEditor::ZujkaEditor (ZujkaProcessor& p)
     autopilotBtn = toggle (ID::autopilot, "AUTOPILOT");
     autopilotBtn->setTooltip ("AUTOPILOT: the instrument plays itself, in time with the DAW (no MIDI needed)");
     autopilotBtn->getProperties().set ("big", true);
+    randomBtnMode = toggle (ID::randomMode, "RANDOM");
+    randomBtnMode->setTooltip ("RANDOM: every 4 bars a random preset or random settings");
+    randomBtnMode->getProperties().set ("big", true);
 
     // PERFORMANCE
     knob (ID::level,   "LEVEL",   fmt::dB);
@@ -427,6 +430,7 @@ void ZujkaEditor::layout()
 
     logoArea  = { 30, top, 180, baseH - 2 * top };
     autopilotBtn->setBounds (logoArea.getX() + 22, top + 222, logoArea.getWidth() - 44, 34);
+    randomBtnMode->setBounds (logoArea.getX() + 22, top + 264, logoArea.getWidth() - 44, 34);
     titleArea = { 1390, top, 180, baseH - 2 * top };
 
     // ---- left block -----------------------------------------------------------
