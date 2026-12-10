@@ -19,6 +19,14 @@ ZujkaProcessor::ZujkaProcessor()
     P.trigger = raw (ID::trigger);
     P.autopilot = raw (ID::autopilot);
     P.randomMode = raw (ID::randomMode);
+    P.stOn = raw (ID::stOn); P.stRate = raw (ID::stRate); P.stSteps = raw (ID::stSteps); P.stSwing = raw (ID::stSwing);
+    for (int i = 0; i < 16; ++i)
+    {
+        stGateP[(size_t) i]  = raw (ID::stGate (i));
+        stVolP[(size_t) i]   = raw (ID::stVol (i));
+        stPitchP[(size_t) i] = raw (ID::stPitch (i));
+        stDurP[(size_t) i]   = raw (ID::stDur (i));
+    }
     P.sync = raw (ID::sync);
     P.attack = raw (ID::attack);
     P.release = raw (ID::release);
@@ -374,7 +382,7 @@ void ZujkaProcessor::runAutopilot (int n, double ppq, bool playing, double bpm)
         const int maxEv = (int) P.polyMode->load() == 0 ? 1 : (int) P.voices->load() + 1;
         int active = 0;
         for (auto& a : apNotes) active += a.note >= 0 ? 1 : 0;
-        if (active < maxEv && rng.uni() < 0.32f)
+        if (! stRunning && active < maxEv && rng.uni() < 0.32f)   // the 16-step sequencer has priority
         {
             static const int offsets[] = { -12, -7, -5, 0, 0, 0, 2, 5, 7, 12, -24, 19 };
             const int note = jlimit (12, 115, 60 + offsets[(int) (rng.uni() * 12.0f) % 12]);
@@ -429,6 +437,7 @@ void ZujkaProcessor::renderChunk (float* L, float* R, int n, double ppq, bool pl
     if (polyMode != lastPolyMode) { if (lastPolyMode >= 0) allNotesOff (false); lastPolyMode = polyMode; }
 
     // --- drone / trigger (Free = button, Host = transport) ---------------------
+    runStepSeq (n, ppq, playing, bpm);
     runAutopilot (n, ppq, playing, bpm);
     runRandomClock (n, ppq, playing, bpm);
     const bool wantDrone = apOn || ((int) P.sync->load() == 1 ? playing : P.trigger->load() > 0.5f);
@@ -652,7 +661,7 @@ void ZujkaProcessor::loadPreset (int index)
 {
     static const StringArray keep { ID::autopilot, ID::randomMode, ID::level, ID::outGain };
     for (auto* p : paramList)
-        if (! keep.contains (p->getParameterID()))
+        if (! keep.contains (p->getParameterID()) && ! p->getParameterID().startsWith ("st"))
             p->setValueNotifyingHost (p->getDefaultValue());
     for (auto& [id, v] : factoryPresets()[(size_t) index].values)
         if (auto* p = apvts.getParameter (id))
@@ -755,7 +764,111 @@ void ZujkaProcessor::randomStep()
         set (ID::attack, logRange (0.002f, 1.5f));
         set (ID::release, logRange (0.1f, 4.0f));
     }
+    if (P.stOn->load() > 0.5f) randomisePattern();
     randomFlash.fetch_add (1);
+}
+
+// =============================================================================
+//  16-step sequencer: volume (velocity), pitch and length per step
+// =============================================================================
+void ZujkaProcessor::runStepSeq (int n, double ppq, bool playing, double bpm)
+{
+    auto releaseAll = [this]
+    {
+        for (auto& a : stNotes)
+            if (a.note >= 0) { const int nn = a.note; a.note = -1; if (! keyDown[nn]) noteOff (nn); }
+    };
+
+    const bool on = P.stOn->load() > 0.5f;
+    if (on != stRunning)
+    {
+        stRunning = on;
+        stLastStep = LLONG_MIN; stPos = 0.0;
+        if (! on) { releaseAll(); displayStep.store (-1); }
+    }
+    if (! on) return;
+
+    // count down running steps
+    for (auto& a : stNotes)
+        if (a.note >= 0 && (a.samplesLeft -= n) <= 0)
+        {
+            const int nn = a.note; a.note = -1;
+            const bool stillUsed = std::any_of (stNotes.begin(), stNotes.end(), [nn] (const ApNote& o) { return o.note == nn; })
+                                || std::any_of (apNotes.begin(), apNotes.end(), [nn] (const ApNote& o) { return o.note == nn; });
+            if (! stillUsed && ! keyDown[nn]) noteOff (nn);
+        }
+
+    const double spb = stRateToStepsPerBeat ((int) P.stRate->load());
+    const double stepSec = 60.0 / jmax (20.0, bpm) / spb;
+    if (playing) stPos = ppq * spb;
+    else         stPos += (double) n / sr / stepSec;
+
+    // swing delays every second step
+    const double swing = P.stSwing->load() * 0.5;
+    long long k = (long long) std::floor (stPos);
+    if ((k & 1) && (stPos - (double) k) < swing) --k;
+
+    if (k == stLastStep) return;
+    stLastStep = k;
+
+    const int len = (int) P.stSteps->load() + 1;
+    const int idx = (int) (((k % len) + len) % len);
+    displayStep.store (idx);
+
+    if (stGateP[(size_t) idx]->load() < 0.5f) return;
+    const float vol = stVolP[(size_t) idx]->load();
+    if (vol <= 0.001f) return;
+
+    const int note = jlimit (0, 127, 60 + (int) std::lround (stPitchP[(size_t) idx]->load()));
+    const int samples = jmax (32, (int) (stDurP[(size_t) idx]->load() * stepSec * sr));
+
+    // free the slot of an older step that would collide (same note or no room)
+    ApNote* slot = nullptr;
+    for (auto& a : stNotes) if (a.note == note) slot = &a;
+    if (slot == nullptr) for (auto& a : stNotes) if (a.note < 0) { slot = &a; break; }
+    if (slot == nullptr)
+    {
+        slot = &*std::min_element (stNotes.begin(), stNotes.end(),
+                                   [] (const ApNote& x, const ApNote& y) { return x.samplesLeft < y.samplesLeft; });
+        if (slot->note != note && ! keyDown[slot->note]) noteOff (slot->note);
+    }
+    slot->note = note;
+    slot->samplesLeft = samples;
+    noteOn (note, vol);
+}
+
+void ZujkaProcessor::randomisePattern()
+{
+    auto& r = msgRandom;
+    static const int pitches[] = { -12, -7, -5, 0, 0, 0, 3, 5, 7, 12 };
+    auto set01 = [this] (const String& id, float v01)
+    {
+        if (auto* p = apvts.getParameter (id)) { p->beginChangeGesture(); p->setValueNotifyingHost (v01); p->endChangeGesture(); }
+    };
+    auto set = [this, &set01] (const String& id, float v)
+    {
+        if (auto* p = apvts.getParameter (id)) set01 (id, p->convertTo0to1 (v));
+    };
+    const float density = 0.35f + 0.5f * r.nextFloat();
+    for (int i = 0; i < 16; ++i)
+    {
+        set01 (ID::stGate (i), r.nextFloat() < density ? 1.0f : 0.0f);
+        set (ID::stVol (i), 0.25f + 0.75f * r.nextFloat());
+        set (ID::stPitch (i), (float) pitches[r.nextInt (10)]);
+        set (ID::stDur (i), 0.08f + r.nextFloat() * r.nextFloat() * 2.5f);
+    }
+}
+
+void ZujkaProcessor::clearPattern()
+{
+    for (int i = 0; i < 16; ++i)
+        for (auto id : { ID::stGate (i), ID::stVol (i), ID::stPitch (i), ID::stDur (i) })
+            if (auto* p = apvts.getParameter (id))
+            {
+                p->beginChangeGesture();
+                p->setValueNotifyingHost (id.startsWith ("stGate") ? 0.0f : p->getDefaultValue());
+                p->endChangeGesture();
+            }
 }
 
 void ZujkaProcessor::getStateInformation (MemoryBlock& dest)

@@ -11,6 +11,16 @@ namespace ID
     inline constexpr const char* trigger  = "trigger";
     inline constexpr const char* autopilot = "autopilot";
     inline constexpr const char* randomMode = "random";
+
+    // 16-step sequencer (all IDs start with "st": they survive preset changes)
+    inline constexpr const char* stOn    = "stOn";
+    inline constexpr const char* stRate  = "stRate";
+    inline constexpr const char* stSteps = "stSteps";
+    inline constexpr const char* stSwing = "stSwing";
+    inline const juce::String stGate  (int i) { return "stGate"  + juce::String (i + 1); }
+    inline const juce::String stVol   (int i) { return "stVol"   + juce::String (i + 1); }
+    inline const juce::String stPitch (int i) { return "stPitch" + juce::String (i + 1); }
+    inline const juce::String stDur   (int i) { return "stDur"   + juce::String (i + 1); }
     inline constexpr const char* sync     = "sync";
     inline constexpr const char* attack   = "attack";
     inline constexpr const char* release  = "release";
@@ -71,7 +81,15 @@ namespace Choices
     inline const juce::StringArray tripMode { "PENDULUM", "RANDOM" };
     inline const juce::StringArray fType    { "LP", "HP", "BP", "NOTCH" };
     inline const juce::StringArray polyMode { "MONO", "POLY" };
+    inline const juce::StringArray stRate   { "1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T" };
+    inline const juce::StringArray stSteps  { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16" };
     inline const juce::StringArray voices   { "1 VOICE", "2 VOICES", "3 VOICES", "4 VOICES" };
+}
+
+inline double stRateToStepsPerBeat (int i)
+{
+    static const double v[] = { 1.0, 2.0, 4.0, 8.0, 3.0, 6.0 };
+    return v[juce::jlimit (0, 5, i)];
 }
 
 // steps per quarter note for each seqDiv entry
@@ -110,6 +128,25 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     bo (ID::trigger, "Trigger",  false);
     bo (ID::autopilot, "Autopilot", false);
     bo (ID::randomMode, "Random", false);
+
+    // 16-step sequencer
+    bo (ID::stOn,    "Step Seq On", false);
+    ch (ID::stRate,  "Step Rate", Choices::stRate, 2);
+    ch (ID::stSteps, "Step Count", Choices::stSteps, 15);
+    fl (ID::stSwing, "Step Swing", { 0.0f, 0.75f }, 0.0f, "", 2);
+    {
+        NormalisableRange<float> dur (0.05f, 4.0f); dur.setSkewForCentre (0.75f);
+        for (int i = 0; i < 16; ++i)
+        {
+            const String n = "Step " + String (i + 1);
+            bo (ID::stGate (i), n + " Gate", i % 2 == 0);
+            l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::stVol (i), 1 }, n + " Volume",
+                       NormalisableRange<float> (0.0f, 1.0f), i % 4 == 0 ? 1.0f : 0.7f));
+            l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::stPitch (i), 1 }, n + " Pitch",
+                       NormalisableRange<float> (-24.0f, 24.0f, 1.0f), 0.0f));
+            l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::stDur (i), 1 }, n + " Length", dur, 0.5f));
+        }
+    }
     ch (ID::sync,    "Sync",     Choices::sync, 0);
     fl (ID::attack,  "Attack",   timeRange (0.001f, 10.0f), 0.01f, "s", 3);
     fl (ID::release, "Release",  timeRange (0.005f, 12.0f), 0.6f, "s", 3);

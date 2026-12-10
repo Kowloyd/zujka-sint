@@ -230,6 +230,280 @@ void VuMeter::paint (Graphics& g)
     g.fillRoundedRectangle (face.withHeight (face.getHeight() * 0.4f), 3.0f);
 }
 
+
+// =============================================================================
+//  16-step sequencer
+// =============================================================================
+static void beginIfNeeded (juce::RangedAudioParameter* p, bool& touched)
+{
+    if (! touched) { p->beginChangeGesture(); touched = true; }
+}
+
+StepBarRow::StepBarRow (APVTS& s, std::function<String (int)> idFor, bool bip,
+                        std::function<String (float)> fmt, std::array<std::atomic<float>*, 16> g)
+    : gates (g), bipolar (bip), format (std::move (fmt))
+{
+    for (int i = 0; i < 16; ++i) params[(size_t) i] = s.getParameter (idFor (i));
+    cache.fill (-1.0f);
+    setMouseCursor (MouseCursor::CrosshairCursor);
+}
+
+void StepBarRow::refresh()
+{
+    bool changed = false;
+    for (int i = 0; i < 16; ++i)
+    {
+        const float v = params[(size_t) i]->getValue() + (gates[(size_t) i]->load() > 0.5f ? 0.0f : 10.0f);
+        if (std::abs (v - cache[(size_t) i]) > 1.0e-4f) { cache[(size_t) i] = v; changed = true; }
+    }
+    if (changed) repaint();
+}
+
+void StepBarRow::paint (Graphics& g)
+{
+    const float cw = (float) getWidth() / 16.0f, h = (float) getHeight();
+    for (int i = 0; i < 16; ++i)
+    {
+        auto r = Rectangle<float> (cw * (float) i, 0.0f, cw, h).reduced (3.0f, 0.0f);
+        const bool on = gates[(size_t) i]->load() > 0.5f;
+        g.setColour (ZC::recess.withAlpha (0.85f));
+        g.fillRoundedRectangle (r, 2.0f);
+
+        const float v = params[(size_t) i]->getValue();
+        Rectangle<float> bar;
+        if (bipolar)
+        {
+            const float mid = r.getCentreY();
+            const float y = r.getY() + (1.0f - v) * r.getHeight();
+            bar = Rectangle<float> (r.getX() + 2.0f, jmin (mid, y), r.getWidth() - 4.0f, jmax (2.0f, std::abs (y - mid)));
+            g.setColour (ZC::line);
+            g.fillRect (r.getX(), mid - 0.5f, r.getWidth(), 1.0f);
+        }
+        else
+        {
+            const float bh = v * (r.getHeight() - 4.0f);
+            bar = Rectangle<float> (r.getX() + 2.0f, r.getBottom() - 2.0f - bh, r.getWidth() - 4.0f, bh);
+        }
+        g.setColour (on ? ZC::copper : ZC::copper.withAlpha (0.28f));
+        g.fillRoundedRectangle (bar, 1.5f);
+        g.setColour (on ? ZC::copperLite : ZC::copperLite.withAlpha (0.3f));
+        g.fillRect (bar.getX(), bipolar && v < 0.5f ? bar.getBottom() - 2.0f : bar.getY(), bar.getWidth(), 2.0f);
+
+        g.setColour (on ? ZC::white : ZC::whiteDim.withAlpha (0.5f));
+        g.setFont (ZFonts::bold (9.5f));
+        g.drawFittedText (format (params[(size_t) i]->convertFrom0to1 (v)),
+                          r.withHeight (14.0f).translated (0.0f, 2.0f).toNearestInt(), Justification::centred, 1, 0.6f);
+    }
+}
+
+void StepBarRow::setFromMouse (Point<float> p)
+{
+    const int i = stepAt (p.x);
+    const float v = jlimit (0.0f, 1.0f, 1.0f - p.y / (float) getHeight());
+    beginIfNeeded (params[(size_t) i], touched[(size_t) i]);
+    params[(size_t) i]->setValueNotifyingHost (v);
+    refresh();
+}
+
+void StepBarRow::mouseDown (const MouseEvent& e) { touched.fill (false); setFromMouse (e.position); }
+void StepBarRow::mouseDrag (const MouseEvent& e) { setFromMouse (e.position); }
+void StepBarRow::mouseUp (const MouseEvent&)
+{
+    for (int i = 0; i < 16; ++i) if (touched[(size_t) i]) params[(size_t) i]->endChangeGesture();
+    touched.fill (false);
+}
+void StepBarRow::mouseDoubleClick (const MouseEvent& e)
+{
+    auto* p = params[(size_t) stepAt (e.position.x)];
+    p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture();
+    refresh();
+}
+
+StepGateRow::StepGateRow (APVTS& s)
+{
+    for (int i = 0; i < 16; ++i) params[(size_t) i] = s.getParameter (ID::stGate (i));
+    setMouseCursor (MouseCursor::PointingHandCursor);
+}
+
+void StepGateRow::refresh()
+{
+    bool changed = false;
+    for (int i = 0; i < 16; ++i)
+    {
+        const bool v = params[(size_t) i]->getValue() > 0.5f;
+        if (v != cache[(size_t) i]) { cache[(size_t) i] = v; changed = true; }
+    }
+    if (changed) repaint();
+}
+
+void StepGateRow::paint (Graphics& g)
+{
+    const float cw = (float) getWidth() / 16.0f;
+    for (int i = 0; i < 16; ++i)
+    {
+        auto r = Rectangle<float> (cw * (float) i, 0.0f, cw, (float) getHeight()).reduced (4.0f, 2.0f);
+        const bool on = params[(size_t) i]->getValue() > 0.5f;
+        const bool inLen = i < numSteps;
+        g.setColour (on ? ZC::knobMid : ZC::recess);
+        g.fillRoundedRectangle (r, 3.0f);
+        g.setColour (i == playStep ? ZC::ledOn : ZC::line);
+        g.drawRoundedRectangle (r, 3.0f, i == playStep ? 2.0f : 1.0f);
+        if (! inLen) { g.setColour (ZC::panel.withAlpha (0.6f)); g.fillRoundedRectangle (r, 3.0f); }
+    }
+}
+
+void StepGateRow::apply (int step)
+{
+    auto* p = params[(size_t) step];
+    if ((p->getValue() > 0.5f) == paintState) return;
+    if (! touched[(size_t) step]) { p->beginChangeGesture(); touched[(size_t) step] = true; }
+    p->setValueNotifyingHost (paintState ? 1.0f : 0.0f);
+    refresh();
+}
+
+void StepGateRow::mouseDown (const MouseEvent& e)
+{
+    touched.fill (false);
+    const int i = jlimit (0, 15, (int) (e.position.x / ((float) getWidth() / 16.0f)));
+    paintState = params[(size_t) i]->getValue() < 0.5f;
+    apply (i);
+}
+void StepGateRow::mouseDrag (const MouseEvent& e)
+{
+    apply (jlimit (0, 15, (int) (e.position.x / ((float) getWidth() / 16.0f))));
+}
+void StepGateRow::mouseUp (const MouseEvent&)
+{
+    for (int i = 0; i < 16; ++i) if (touched[(size_t) i]) params[(size_t) i]->endChangeGesture();
+    touched.fill (false);
+}
+
+static std::array<std::atomic<float>*, 16> gatePtrs (ZujkaProcessor& p)
+{
+    std::array<std::atomic<float>*, 16> g {};
+    for (int i = 0; i < 16; ++i) g[(size_t) i] = p.apvts.getRawParameterValue (ID::stGate (i));
+    return g;
+}
+
+StepSeqPanel::StepSeqPanel (ZujkaProcessor& p)
+    : proc (p), gates (p.apvts),
+      vol   (p.apvts, [] (int i) { return ID::stVol (i); }, false,
+             [] (float v) { return String (roundToInt (v * 100.0f)); }, gatePtrs (p)),
+      pitch (p.apvts, [] (int i) { return ID::stPitch (i); }, true,
+             [] (float v) { const int s = roundToInt (v); return (s > 0 ? "+" : "") + String (s); }, gatePtrs (p)),
+      dur   (p.apvts, [] (int i) { return ID::stDur (i); }, false,
+             [] (float v) { return String (roundToInt (v * 100.0f)) + "%"; }, gatePtrs (p))
+{
+    setOpaque (true);
+    for (auto* c : std::initializer_list<Component*> { &gates, &vol, &pitch, &dur, &rate, &steps, &rnd, &clear, &close })
+        addAndMakeVisible (c);
+
+    rate.addItemList (Choices::stRate, 1);
+    steps.addItemList (Choices::stSteps, 1);
+    rateAtt  = std::make_unique<APVTS::ComboBoxAttachment> (p.apvts, ID::stRate, rate);
+    stepsAtt = std::make_unique<APVTS::ComboBoxAttachment> (p.apvts, ID::stSteps, steps);
+    swing = std::make_unique<ParamKnob> (p.apvts, ID::stSwing, "SWING", [] (float v) { return String (roundToInt (v * 100.0f)) + " %"; });
+    addAndMakeVisible (*swing);
+
+    rnd.setTooltip ("Random pattern");
+    clear.setTooltip ("Clear all steps");
+    close.setTooltip ("Close (the sequencer keeps playing)");
+    rnd.onClick   = [this] { proc.randomisePattern(); update(); };
+    clear.onClick = [this] { proc.clearPattern(); update(); };
+    close.onClick = [this] { if (onClose) onClose(); };
+}
+
+void StepSeqPanel::resized()
+{
+    auto b = getLocalBounds();
+    auto head = b.removeFromTop (70).reduced (14, 10);
+    close.setBounds (head.removeFromRight (30).withSizeKeepingCentre (30, 26));
+    head.removeFromRight (10);
+    clear.setBounds (head.removeFromRight (70).withSizeKeepingCentre (70, 26));
+    head.removeFromRight (8);
+    rnd.setBounds (head.removeFromRight (60).withSizeKeepingCentre (60, 26));
+    head.removeFromRight (14);
+    swing->setBounds (head.removeFromRight (64).withTrimmedTop (-6).withHeight (66));
+    head.removeFromRight (10);
+    steps.setBounds (head.removeFromRight (64).withTrimmedTop (18).withHeight (24));
+    head.removeFromRight (8);
+    rate.setBounds (head.removeFromRight (78).withTrimmedTop (18).withHeight (24));
+
+    grid = getLocalBounds().withTrimmedTop (78).withTrimmedLeft (86).withTrimmedRight (16).withTrimmedBottom (14);
+    auto g = grid;
+    g.removeFromTop (18);                             // step numbers
+    gates.setBounds (g.removeFromTop (34));
+    g.removeFromTop (12);
+    const int h = (g.getHeight() - 24) / 3;
+    vol.setBounds (g.removeFromTop (h));   g.removeFromTop (12);
+    pitch.setBounds (g.removeFromTop (h)); g.removeFromTop (12);
+    dur.setBounds (g.removeFromTop (h));
+}
+
+void StepSeqPanel::update()
+{
+    const int st = proc.displayStep.load();
+    const int n = (int) proc.apvts.getRawParameterValue (ID::stSteps)->load() + 1;
+    if (st != playStep || n != numSteps)
+    {
+        playStep = st; numSteps = n;
+        gates.playStep = st; gates.numSteps = n;
+        gates.repaint();
+        repaint (grid);
+    }
+    gates.refresh(); vol.refresh(); pitch.refresh(); dur.refresh();
+}
+
+void StepSeqPanel::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setColour (ZC::panel);
+    g.fillRect (r);
+    auto fr = r.reduced (4.0f);
+    g.setColour (Colours::black.withAlpha (0.25f));
+    g.fillRoundedRectangle (fr, 4.0f);
+    g.setColour (ZC::copper.withAlpha (0.7f));
+    g.drawRoundedRectangle (fr, 4.0f, 1.2f);
+
+    // title
+    g.setColour (ZC::white);
+    g.setFont (ZFonts::bold (16.0f, 0.14f));
+    g.drawText ("SEQUENCER", Rectangle<float> (18.0f, 14.0f, 220.0f, 24.0f), Justification::centredLeft);
+    g.setColour (ZC::copperLite);
+    g.setFont (ZFonts::bold (10.0f, 0.2f));
+    g.drawText ("16 STEP  -  VOLUME / PITCH / LENGTH", Rectangle<float> (18.0f, 38.0f, 300.0f, 14.0f), Justification::centredLeft);
+    g.setColour (ZC::white);
+    g.setFont (ZFonts::bold (10.0f, 0.14f));
+    g.drawText ("RATE",  rate.getBounds().translated (0, -16).withHeight (14).toFloat(), Justification::centredLeft);
+    g.drawText ("STEPS", steps.getBounds().translated (0, -16).withHeight (14).toFloat(), Justification::centredLeft);
+
+    // beat groups, playhead column and step numbers
+    const float cw = (float) grid.getWidth() / 16.0f;
+    for (int i = 0; i < 16; ++i)
+    {
+        auto col = Rectangle<float> ((float) grid.getX() + cw * (float) i, (float) grid.getY(), cw, (float) grid.getHeight());
+        if ((i / 4) % 2 == 1) { g.setColour (Colours::white.withAlpha (0.025f)); g.fillRect (col); }
+        if (i == playStep)    { g.setColour (ZC::ledOn.withAlpha (0.12f)); g.fillRect (col); }
+        g.setColour (i == playStep ? ZC::ledOn : (i < numSteps ? ZC::whiteDim : ZC::whiteDim.withAlpha (0.3f)));
+        g.setFont (ZFonts::bold (10.0f));
+        g.drawText (String (i + 1), col.withHeight (16.0f), Justification::centred);
+    }
+
+    // row labels
+    g.setColour (ZC::white);
+    g.setFont (ZFonts::bold (11.0f, 0.12f));
+    auto label = [&] (const Component& c, const String& t)
+    { g.drawText (t, Rectangle<float> (14.0f, (float) c.getY(), 70.0f, (float) c.getHeight()), Justification::centredLeft); };
+    label (gates, "STEP");
+    label (vol, "VOLUME");
+    label (pitch, "PITCH");
+    label (dur, "LENGTH");
+    g.setColour (ZC::whiteDim);
+    g.setFont (ZFonts::medium (9.0f));
+    g.drawText ("+24", Rectangle<float> (14.0f, (float) pitch.getY(), 60.0f, 12.0f), Justification::centredLeft);
+    g.drawText ("-24", Rectangle<float> (14.0f, (float) pitch.getBottom() - 12.0f, 60.0f, 12.0f), Justification::centredLeft);
+}
+
 // =============================================================================
 //  Editor
 // =============================================================================
@@ -281,6 +555,12 @@ ZujkaEditor::ZujkaEditor (ZujkaProcessor& p)
     randomBtnMode = toggle (ID::randomMode, "RANDOM");
     randomBtnMode->setTooltip ("RANDOM: every 4 bars a random preset or random settings");
     randomBtnMode->getProperties().set ("big", true);
+    stepSeqBtn = toggle (ID::stOn, "SEQUENCER");
+    stepSeqBtn->setTooltip ("SEQUENCER: 16-step sequencer (volume, pitch, length per step)");
+    stepSeqBtn->getProperties().set ("big", true);
+    stepSeqBtn->getProperties().set ("noOnOff", true);
+    panel.addAndMakeVisible (stepEditBtn);
+    stepEditBtn.setTooltip ("Open the 16-step sequencer");
 
     // PERFORMANCE
     knob (ID::level,   "LEVEL",   fmt::dB);
@@ -359,6 +639,17 @@ ZujkaEditor::ZujkaEditor (ZujkaProcessor& p)
     sizeBox.onChange = [this] { setScale ((float) sizeBox.getSelectedId() / 100.0f); };
     panel.addAndMakeVisible (sizeBox);
 
+    // 16-step sequencer panel (covers the centre + right blocks)
+    stepPanel = std::make_unique<StepSeqPanel> (proc);
+    stepPanel->onClose = [this] { stepPanel->setVisible (false); };
+    stepPanel->rate.onPopup  = [this] { showParamMenu (ID::stRate, &stepPanel->rate); };
+    stepPanel->steps.onPopup = [this] { showParamMenu (ID::stSteps, &stepPanel->steps); };
+    stepPanel->swing->slider.onPopup = [this] { showParamMenu (ID::stSwing, &stepPanel->swing->slider); };
+    byID[ID::stRate] = &stepPanel->rate; byID[ID::stSteps] = &stepPanel->steps; byID[ID::stSwing] = &stepPanel->swing->slider;
+    panel.addChildComponent (*stepPanel);
+    stepEditBtn.onClick = [this] { stepPanel->setVisible (! stepPanel->isVisible()); stepPanel->toFront (false); };
+    lastStOn = false;   // panel opens automatically if the sequencer is on
+
     layout();
 
     setResizable (true, true);
@@ -431,6 +722,8 @@ void ZujkaEditor::layout()
     logoArea  = { 30, top, 180, baseH - 2 * top };
     autopilotBtn->setBounds (logoArea.getX() + 22, top + 222, logoArea.getWidth() - 44, 34);
     randomBtnMode->setBounds (logoArea.getX() + 22, top + 264, logoArea.getWidth() - 44, 34);
+    stepSeqBtn->setBounds (logoArea.getX() + 22, top + 306, logoArea.getWidth() - 44 - 40, 34);
+    stepEditBtn.setBounds (logoArea.getRight() - 22 - 36, top + 306, 36, 34);
     titleArea = { 1390, top, 180, baseH - 2 * top };
 
     // ---- left block -----------------------------------------------------------
@@ -448,7 +741,7 @@ void ZujkaEditor::layout()
         byID[ID::midiCut]->setBounds (cell.getX(), cell.getY() + 46, cell.getWidth(), 24);
     }
     {
-        auto m = mod ("SEQUENCER", { 210, top + 2 * rowH, 390, rowH });
+        auto m = mod ("SCAN SEQ", { 210, top + 2 * rowH, 390, rowH });
         headerRight (header (m), { { byID[ID::seqOn], 62 }, { byID[ID::seqMode], 70 }, { byID[ID::seqDiv], 66 } });
         row (m, { ID::seqRate, ID::seqGlide, ID::fuzzy }, 5);
         auto cell = m.withTrimmedTop (30).removeFromRight (m.getWidth() * 2 / 5).reduced (6, 0);
@@ -495,6 +788,7 @@ void ZujkaEditor::layout()
     }
 
     // ---- right column ---------------------------------------------------------
+    if (stepPanel != nullptr) stepPanel->setBounds (600, top, 790, rowH * 3);
     presetBox.setBounds (titleArea.getX() + 14, top + 262, titleArea.getWidth() - 28, 26);
     sizeBox.setBounds   (titleArea.getX() + 14, top + 330, titleArea.getWidth() - 28, 26);
 }
@@ -713,6 +1007,12 @@ void ZujkaEditor::timerCallback()
     lastBank = bank;
 
     meter.setLevel (proc.displayOut.load());
+
+    // 16-step sequencer: open the panel when it is switched on, keep it updated
+    const bool stOn = proc.apvts.getRawParameterValue (ID::stOn)->load() > 0.5f;
+    if (stOn && ! lastStOn) { stepPanel->setVisible (true); stepPanel->toFront (false); }
+    lastStOn = stOn;
+    if (stepPanel->isVisible()) stepPanel->update();
 
     const int st = proc.displaySeqStep.load();
     if (st != seqStep) { seqStep = st; panel.repaint (seqLedArea.expanded (10)); }

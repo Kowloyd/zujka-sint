@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
+#include <climits>
 #include "Params.h"
 #include "dsp/Voice.h"
 #include "dsp/Fx.h"
@@ -59,9 +60,14 @@ public:
 
     // RANDOM mode: every 4 bars a random preset or a random set of settings
     void randomStep();
+    void randomisePattern();
+    void clearPattern();
+    std::atomic<int> displayStep { -1 };       // current 16-step position for the GUI
     std::atomic<int> randomFlash { 0 };   // GUI blink counter
 
 private:
+    struct ApNote { int note = -1; int samplesLeft = 0; };
+
     // MIDI
     void handleMidi (const juce::MidiMessage&);
     void noteOn (int note, float vel);
@@ -74,6 +80,11 @@ private:
     void updateSequencer (int n, double ppqAtStart, bool playing, double bpm);
     void runAutopilot (int n, double ppqAtStart, bool playing, double bpm);
     void runRandomClock (int n, double ppqAtStart, bool playing, double bpm);
+    void runStepSeq (int n, double ppqAtStart, bool playing, double bpm);
+    bool stRunning = false;
+    double stPos = 0.0;
+    long long stLastStep = LLONG_MIN;
+    std::array<ApNote, maxPolyVoices> stNotes {};
     void timerCallback() override;
     void loadPreset (int index);
     std::atomic<int> randomPending { 0 };
@@ -84,8 +95,9 @@ private:
     int  findVoiceFor (int note);
 
     // direct pointers to the parameter values: no lookups/allocations on the audio thread
-    struct ParamPtrs { std::atomic<float> *level, *pitch, *outGain, *trigger, *autopilot, *randomMode, *sync, *attack, *release, *bank, *scan, *seqOn, *seqRate, *seqDiv, *seqMode, *seqGlide, *fuzzy, *tripSpeed, *tripFuzzy, *tripCut, *tripRes, *tripMode, *fType, *cutoff, *reso, *fDrive, *tone, *bits, *downs, *crushMix, *clip, *polyMode, *voices, *glide, *bend, *velo, *drift, *midiPitch, *midiCut, *warmth, *width; } P {};
+    struct ParamPtrs { std::atomic<float> *level, *pitch, *outGain, *trigger, *autopilot, *randomMode, *stOn, *stRate, *stSteps, *stSwing, *sync, *attack, *release, *bank, *scan, *seqOn, *seqRate, *seqDiv, *seqMode, *seqGlide, *fuzzy, *tripSpeed, *tripFuzzy, *tripCut, *tripRes, *tripMode, *fType, *cutoff, *reso, *fDrive, *tone, *bits, *downs, *crushMix, *clip, *polyMode, *voices, *glide, *bend, *velo, *drift, *midiPitch, *midiCut, *warmth, *width; } P {};
     std::array<std::atomic<float>*, 8> muteP {};
+    std::array<std::atomic<float>*, 16> stGateP {}, stVolP {}, stPitchP {}, stDurP {};
     juce::Array<juce::RangedAudioParameter*> paramList;
 
     std::array<zdsp::Voice, maxPolyVoices> voices;
@@ -123,7 +135,6 @@ private:
     bool droneOn = false;
 
     // AUTOPILOT: self-playing mode (no MIDI needed)
-    struct ApNote { int note = -1; int samplesLeft = 0; };
     std::array<ApNote, maxPolyVoices> apNotes {};
     bool apOn = false;
     double apPhase = 0.0;

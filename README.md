@@ -5,6 +5,7 @@ Inspirisan mjernom laboratorijskom opremom i konceptom instrumenta Noises (Audio
 Svi zvukovi se **sintetizuju u realnom vremenu**, bez sampleova, pa je plugin mali i lagan za CPU i RAM.
 
 ![GUI](docs/gui.png)
+![Sequencer](docs/gui_sequencer.png)
 
 ## Kako radi
 
@@ -12,9 +13,10 @@ Svi zvukovi se **sintetizuju u realnom vremenu**, bez sampleova, pa je plugin ma
 |---|---|
 | **AUTOPILOT** | Dugme lijevo ispod logoa (ON/OFF). Instrument svira sam, bez MIDI-ja: stalna podloga šuma + generisani događaji u tempu DAW-a (osmine; 100 BPM kad DAW ne svira), dial sam šeta kroz nemutirane zvukove, filter polako diše. Radi sa svim ostalim kontrolama i može se automatizovati/MIDI learn. |
 | **RANDOM** | Dugme ispod AUTOPILOT-a (ON/OFF). Svaka 4 takta (u tempu DAW-a) nasumično učita drugi preset ili izmiješa podešavanja: banku, dial, mute, sekvencer, Trip, filter, Crusher, Clip, Warmth, Width. Level, Out Gain, AUTOPILOT i RANDOM ostaju netaknuti; TONE ostaje 0 (uvijek šum). Kombinuj sa AUTOPILOT-om za beskonačne teksture. |
+| **SEQUENCER** | Dugme ispod RANDOM-a. Uključuje 16-step sekvencer i otvara njegov panel (X zatvara panel, sekvencer i dalje svira; EDIT ga ponovo otvara). Po koraku: STEP (gate), VOLUME (jačina), PITCH (±24 st), LENGTH (5–400 % koraka) – vrijednosti se crtaju mišem, dupli klik vraća korak na default. RATE 1/4–1/32 + triole, STEPS 1–16, SWING, RND, CLEAR. Sinhronizovan sa DAW-om; dok svira, AUTOPILOT ne pravi svoje note, a RANDOM mijenja i pattern. Pattern se ne briše promjenom preseta. |
 | **SCANNER** | Veliki dial pretapa (equal-power) 8 zvukova odabrane banke. Klik na ime = mute, Shift+klik = solo, Alt+klik = dial na taj zvuk. Bakarna tačka pokazuje stvarnu poziciju (sekvencer/fuzzy). |
 | **BANKE** | LAB (white, pink, brown, blue, violet, velvet, digital, hum) · ETHER (shortwave, modem, wind, feedback, hetero, numbers, antenna, static) · MAGNET (mains, motor, coil, geiger, tape, relay, clip, rumble) · DUST (vinyl, clicks, hiss, fire, sparks, glitch, rain, surf) |
-| **SEQUENCER** | Pomjera dial kroz zvukove koji nisu mutirani: FWD/BACK/PING/RAND, Rate (Hz) ili sync na DAW (1/1 do 1/32, triole), Glide, Fuzzy (nervozno drhtanje diala), RND = nasumičan pattern. |
+| **SCAN SEQ** | Pomjera dial kroz zvukove koji nisu mutirani: FWD/BACK/PING/RAND, Rate (Hz) ili sync na DAW (1/1 do 1/32, triole), Glide, Fuzzy (nervozno drhtanje diala), RND = nasumičan pattern. |
 | **PERFORMANCE** | Level (prije efekata), Pitch ±24 st, Attack, Release, Out Gain (poslije efekata). TRIGGER: dron bez klavijature (FREE), ili HOST = svira dok DAW svira. |
 | **VOICE** | MONO (legato + glide) / POLY do 4 glasa, Glide, Bend range, Velocity, Drift (analogno lutanje pitcha i filtera po glasu), M>PITCH (note mijenjaju pitch/brzinu izvora), M>CUT (key-tracking filtera). |
 | **FILTER** | LP / HP / BP / NOTCH, nelinearni (topli) SVF, Cutoff, Resonance, Drive, **TONE** (rezonator naštiman na notu, pravi sviriv ton od šuma). |

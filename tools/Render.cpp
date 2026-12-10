@@ -167,17 +167,43 @@ int main (int argc, char** argv)
         proc.apvts.getParameter (ID::randomMode)->setValueNotifyingHost (0.0f);
     }
 
+    // 16-step SEQUENCER: no MIDI, random pattern, must play
+    {
+        proc.setCurrentProgram (1);
+        proc.apvts.getParameter (ID::stOn)->setValueNotifyingHost (1.0f);
+        proc.randomisePattern();
+        proc.prepareToPlay (sr, block);
+        const int total = (int) sr * 8;
+        AudioBuffer<float> all (2, total), buf (2, block);
+        MidiBuffer none;
+        for (int pos = 0; pos < total; pos += block)
+        {
+            const int n = jmin (block, total - pos);
+            buf.setSize (2, n, false, false, true);
+            proc.processBlock (buf, none);
+            for (int c = 0; c < 2; ++c) all.copyFrom (c, pos, buf, c, 0, n);
+        }
+        const float rmsL = all.getRMSLevel (0, 0, total);
+        std::printf ("STEP SEQUENCER       rms %6.1f dBFS  peak %6.2f dBFS\n", Decibels::gainToDecibels (rmsL, -120.0f),
+                     Decibels::gainToDecibels (all.getMagnitude (0, total), -120.0f));
+        if (rmsL < 1.0e-4f || all.getMagnitude (0, total) > 1.0f) ++failures;
+        writeWav (outDir.getChildFile ("SEQUENCER.wav"), all, sr);
+    }
+
     // GUI snapshots
     proc.setCurrentProgram (2);
     proc.apvts.getParameter (ID::autopilot)->setValueNotifyingHost (1.0f);
     proc.apvts.getParameter (ID::randomMode)->setValueNotifyingHost (1.0f);
-    for (float s : { 0.5f, 1.0f })
+    proc.apvts.getParameter (ID::stOn)->setValueNotifyingHost (0.0f);
+    for (float s : { 0.5f, 1.0f, -1.0f })
     {
+        const bool seqShot = s < 0.0f;
+        if (seqShot) { s = 1.0f; proc.apvts.getParameter (ID::stOn)->setValueNotifyingHost (1.0f); }
         proc.uiScale = s;
         std::unique_ptr<AudioProcessorEditor> ed (proc.createEditor());
         ed->setSize (roundToInt (ZujkaEditor::baseW * s), roundToInt (ZujkaEditor::baseH * s));
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
-        FileOutputStream os (outDir.getChildFile ("gui_" + String (roundToInt (s * 100)) + ".png"));
+        FileOutputStream os (outDir.getChildFile (seqShot ? String ("gui_seq.png") : "gui_" + String (roundToInt (s * 100)) + ".png"));
         os.setPosition (0); os.truncate();
         PNGImageFormat().writeImageToStream (img, os);
     }

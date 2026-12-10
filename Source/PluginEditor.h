@@ -88,6 +88,69 @@ private:
     float needle = 0.0f;
 };
 
+// ---- 16-step sequencer panel ----------------------------------------------------
+// A row of 16 bars you draw with the mouse (volume / pitch / length).
+class StepBarRow : public juce::Component
+{
+public:
+    StepBarRow (APVTS&, std::function<juce::String (int)> idFor, bool bipolar,
+                std::function<juce::String (float)> fmt, std::array<std::atomic<float>*, 16> gates);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void refresh();
+private:
+    void setFromMouse (juce::Point<float>);
+    int stepAt (float x) const { return juce::jlimit (0, 15, (int) (x / ((float) getWidth() / 16.0f))); }
+    std::array<juce::RangedAudioParameter*, 16> params {};
+    std::array<std::atomic<float>*, 16> gates {};
+    std::array<float, 16> cache {};
+    std::array<bool, 16> touched {};
+    bool bipolar;
+    std::function<juce::String (float)> format;
+};
+
+// Row of 16 gate switches: click toggles, drag paints the same state.
+class StepGateRow : public juce::Component
+{
+public:
+    StepGateRow (APVTS&);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void refresh();
+    int playStep = -1, numSteps = 16;
+private:
+    void apply (int step);
+    std::array<juce::RangedAudioParameter*, 16> params {};
+    std::array<bool, 16> cache {}, touched {};
+    bool paintState = true;
+};
+
+class StepSeqPanel : public juce::Component
+{
+public:
+    StepSeqPanel (ZujkaProcessor&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void update();                       // called from the editor timer while visible
+
+    ZCombo rate, steps;
+    std::unique_ptr<ParamKnob> swing;
+    juce::TextButton rnd { "RND" }, clear { "CLEAR" }, close { "X" };
+    std::function<void()> onClose;
+private:
+    ZujkaProcessor& proc;
+    StepGateRow gates;
+    StepBarRow vol, pitch, dur;
+    std::unique_ptr<APVTS::ComboBoxAttachment> rateAtt, stepsAtt;
+    int playStep = -1, numSteps = 16;
+    juce::Rectangle<int> grid;
+};
+
 // -----------------------------------------------------------------------------
 class ZujkaEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -136,6 +199,10 @@ private:
     juce::TextButton randomBtn { "RND" };
     ZToggle* autopilotBtn = nullptr;
     ZToggle* randomBtnMode = nullptr;
+    ZToggle* stepSeqBtn = nullptr;
+    juce::TextButton stepEditBtn { "EDIT" };
+    std::unique_ptr<StepSeqPanel> stepPanel;
+    bool lastStOn = false;
     juce::ComboBox presetBox, sizeBox;
     juce::String learningID;
     int lastBank = -1;
