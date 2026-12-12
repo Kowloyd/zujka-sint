@@ -211,6 +211,24 @@ int main (int argc, char** argv)
     }
     proc.apvts.getParameter (ID::tempoSync)->setValueNotifyingHost (1.0f);
 
+    // SCAN dial crossfade: gains of slot 2 and 3 while turning from 2.0 to 3.0
+    {
+        for (auto id : { ID::autopilot, ID::randomMode, ID::stOn })
+            proc.apvts.getParameter (id)->setValueNotifyingHost (0.0f);
+        proc.setCurrentProgram (0);
+        proc.prepareToPlay (sr, block);
+        AudioBuffer<float> buf (2, block); MidiBuffer none;
+        std::printf ("SCAN crossfade (slot 3 -> slot 4):\n");
+        for (float v : { 2.0f, 2.25f, 2.5f, 2.75f, 3.0f })
+        {
+            proc.apvts.getParameter (ID::scan)->setValueNotifyingHost (proc.apvts.getParameter (ID::scan)->convertTo0to1 (v));
+            for (int b = 0; b < 40; ++b) proc.processBlock (buf, none);    // let the smoothing settle
+            const float a = proc.displaySlot[2].load(), c = proc.displaySlot[3].load();
+            std::printf ("  dial %.2f   slot3 %5.1f dB   slot4 %5.1f dB\n", v,
+                         Decibels::gainToDecibels (a, -99.0f), Decibels::gainToDecibels (c, -99.0f));
+        }
+    }
+
     // GUI snapshots
     proc.setCurrentProgram (2);
     proc.apvts.getParameter (ID::autopilot)->setValueNotifyingHost (1.0f);

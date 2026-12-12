@@ -61,7 +61,7 @@ void ZujkaLookAndFeel::drawCopperKnob (Graphics& g, Point<float> c, float r, flo
     g.setGradientFill (skirt);
     g.fillEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f);
 
-    g.setColour (Colours::black.withAlpha (0.13f));
+    g.setColour (Colours::black.withAlpha (0.35f));
     const int knurls = 40;
     for (int i = 0; i < knurls; ++i)
     {
@@ -73,8 +73,8 @@ void ZujkaLookAndFeel::drawCopperKnob (Graphics& g, Point<float> c, float r, flo
 
     // machined top face
     const float rt = r * 0.76f;
-    ColourGradient top (Colour (0xfffbf8f3), c.x - rt * 0.6f, c.y - rt * 0.8f,
-                        Colour (0xffcdbfa9), c.x + rt * 0.5f, c.y + rt * 0.9f, false);
+    ColourGradient top (Colour (0xff4b4f54), c.x - rt * 0.6f, c.y - rt * 0.8f,
+                        Colour (0xff25272a), c.x + rt * 0.5f, c.y + rt * 0.9f, false);
     g.setGradientFill (top);
     g.fillEllipse (c.x - rt, c.y - rt, rt * 2.0f, rt * 2.0f);
 
@@ -82,22 +82,22 @@ void ZujkaLookAndFeel::drawCopperKnob (Graphics& g, Point<float> c, float r, flo
     for (int i = 1; i < 6; ++i)
     {
         const float rr = rt * (float) i / 6.0f;
-        g.setColour (Colours::black.withAlpha (i % 2 ? 0.035f : 0.02f));
+        g.setColour (Colours::white.withAlpha (i % 2 ? 0.045f : 0.025f));
         g.drawEllipse (c.x - rr, c.y - rr, rr * 2.0f, rr * 2.0f, 0.7f);
     }
     // specular highlight
-    ColourGradient spec (Colours::white.withAlpha (0.35f), c.x - rt * 0.4f, c.y - rt * 0.7f,
+    ColourGradient spec (Colours::white.withAlpha (0.16f), c.x - rt * 0.4f, c.y - rt * 0.7f,
                          Colours::transparentWhite, c.x, c.y, true);
     g.setGradientFill (spec);
     g.fillEllipse (c.x - rt, c.y - rt, rt * 2.0f, rt * 2.0f);
 
-    g.setColour (Colours::black.withAlpha (0.18f));
+    g.setColour (Colours::black.withAlpha (0.5f));
     g.drawEllipse (c.x - rt, c.y - rt, rt * 2.0f, rt * 2.0f, 0.8f);
 
     // pointer
     const auto pIn  = c.getPointOnCircumference (rt * 0.18f, angle);
     const auto pOut = c.getPointOnCircumference (r * 0.93f, angle);
-    g.setColour (Colours::white.withAlpha (0.35f));
+    g.setColour (Colours::black.withAlpha (0.55f));
     g.drawLine (Line<float> (pIn.translated (0.6f, 0.8f), pOut.translated (0.6f, 0.8f)), jmax (1.4f, r * 0.08f) + 0.8f);
     g.setColour (ZC::pointer);
     g.drawLine ({ pIn, pOut }, jmax (1.4f, r * 0.08f));

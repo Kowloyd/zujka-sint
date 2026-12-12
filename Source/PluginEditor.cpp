@@ -366,7 +366,7 @@ void StepGateRow::paint (Graphics& g)
         auto r = Rectangle<float> (cw * (float) i, 0.0f, cw, (float) getHeight()).reduced (4.0f, 2.0f);
         const bool on = params[(size_t) i]->getValue() > 0.5f;
         const bool inLen = i < numSteps;
-        g.setColour (on ? ZC::knobMid : ZC::recess);
+        g.setColour (on ? ZC::gateOn : ZC::recess);
         g.fillRoundedRectangle (r, 3.0f);
         g.setColour (i == playStep ? ZC::ledOn : ZC::line);
         g.drawRoundedRectangle (r, 3.0f, i == playStep ? 2.0f : 1.0f);
