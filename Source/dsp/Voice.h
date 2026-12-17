@@ -11,7 +11,7 @@ struct VoiceControl
     int   bank = 0;
     float pitchSemis = 0.0f;   // global pitch + bend
     float glideSec = 0.0f;
-    float attack = 0.01f, release = 0.5f;
+    float attack = 0.01f, decay = 0.3f, sustain = 1.0f, release = 0.5f;
     float cutoffHz = 12000.0f;
     float reso = 0.1f;
     float drive = 0.2f;
@@ -106,13 +106,12 @@ public:
             filt.reset();
         }
         active = true;
-        env.gate = true;
-        (void) legato;
+        env.noteOn (legato);
         age = 0;
     }
 
-    void noteOff() { env.gate = false; }
-    void kill()    { env.gate = false; env.value = 0.0f; active = false; note = -1; }
+    void noteOff() { env.noteOff(); }
+    void kill()    { env.kill(); active = false; note = -1; }
 
     bool isActive() const  { return active; }
     bool isGateOn() const  { return env.gate; }
@@ -127,7 +126,7 @@ public:
     {
         if (! active) return;
         loadBank (c.bank);
-        env.setTimes (c.attack, c.release, sr);
+        env.setTimes (c.attack, c.decay, c.sustain, c.release, sr);
 
         const float glideCoef = c.glideSec <= 0.0005f ? 1.0f
                               : 1.0f - std::exp (-1.0f / (c.glideSec * sr * 0.3f));
@@ -214,7 +213,7 @@ private:
     float sr = 48000.0f, ctlRate = 3000.0f;
     int idx = 0, loadedBank = -1;
     std::array<Source, 8> sources;
-    AREnv env;
+    ADSREnv env;
     WarmSvf filt;
     OnePole dcBlock, combDamp;
     std::vector<float> comb;

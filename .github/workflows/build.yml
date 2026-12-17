@@ -28,13 +28,33 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build libasound2-dev libx11-dev libxrandr-dev libxinerama-dev \
-            libxcursor-dev libxext-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev
+            libxcursor-dev libxext-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev xvfb
 
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DZUJKA_BUILD_TOOLS=ON
 
       - name: Build
         run: cmake --build build --config Release --parallel 4
+
+      # every parameter (GUI / DSP / automation / MIDI learn / state) + functional tests
+      - name: Validate
+        continue-on-error: true     # report is uploaded; plugins are still collected
+        timeout-minutes: 30
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a build/ZujkaValidate_artefacts/Release/ZujkaValidate validate_out
+          elif [ "$RUNNER_OS" = "Windows" ]; then
+            build/ZujkaValidate_artefacts/Release/ZujkaValidate.exe validate_out
+          else
+            build/ZujkaValidate_artefacts/Release/ZujkaValidate validate_out
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Validation-${{ matrix.name }}
+          path: validate_out/VALIDATION.md
 
       - name: Collect plugins
         shell: bash

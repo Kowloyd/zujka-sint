@@ -119,4 +119,46 @@ struct AREnv
     }
     bool idle() const { return ! gate && value < 1.0e-5f; }
 };
+
+// Analogue ADSR with RC-style curves. Every stage starts from the current value,
+// so retriggers and parameter changes never jump (no clicks). With sustain = 1
+// it behaves exactly like the old AR envelope (backward compatible presets).
+struct ADSREnv
+{
+    enum Stage { Idle, Attack, Decay, Release };
+    float value = 0.0f, atkCoef = 0.0f, decCoef = 0.0f, relCoef = 0.0f, sus = 1.0f;
+    Stage stage = Idle;
+    bool gate = false;
+
+    void setTimes (float attackS, float decayS, float sustain, float releaseS, float sr)
+    {
+        atkCoef = 1.0f - std::exp (-1.0f / (std::max (0.0005f, attackS) * sr * 0.6f));
+        decCoef = 1.0f - std::exp (-1.0f / (std::max (0.001f, decayS) * sr * 0.22f));
+        relCoef = 1.0f - std::exp (-1.0f / (std::max (0.001f, releaseS) * sr * 0.22f));
+        sus = clampf (sustain, 0.0f, 1.0f);
+    }
+    void noteOn (bool legato)
+    {
+        gate = true;
+        if (! legato || stage == Idle || stage == Release) stage = Attack;
+    }
+    void noteOff() { gate = false; if (stage != Idle) stage = Release; }
+    void kill()    { gate = false; stage = Idle; value = 0.0f; }
+
+    inline float next()
+    {
+        switch (stage)
+        {
+            case Attack:
+                value += atkCoef * (1.25f - value);
+                if (value >= 1.0f) { value = 1.0f; stage = Decay; }
+                break;
+            case Decay:   value += decCoef * (sus - value); break;
+            case Release: value -= relCoef * value; if (value < 1.0e-5f) { value = 0.0f; stage = Idle; } break;
+            case Idle:    break;
+        }
+        return value;
+    }
+    bool idle() const { return stage == Idle; }
+};
 } // namespace zdsp

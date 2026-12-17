@@ -196,16 +196,25 @@ void ZujkaLookAndFeel::drawToggleButton (Graphics& g, ToggleButton& b, bool high
 void ZujkaLookAndFeel::drawButtonBackground (Graphics& g, Button& b, const Colour&, bool highlighted, bool down)
 {
     auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-    g.setColour (down ? ZC::copper : ZC::recess);
+    const bool on = b.getToggleState();
+    if (on)
+    {
+        // latched (MIDI LEARN active): glowing lamp colour
+        g.setColour (ZC::ledOn.withAlpha (0.25f));
+        g.fillRoundedRectangle (r.expanded (2.0f), 5.0f);
+        g.setColour (ZC::ledOn);
+    }
+    else g.setColour (down ? ZC::copper : ZC::recess);
     g.fillRoundedRectangle (r, 3.0f);
-    g.setColour (highlighted ? ZC::copper : ZC::line);
-    g.drawRoundedRectangle (r, 3.0f, 1.0f);
+    g.setColour (on ? ZC::ledOn : (highlighted ? ZC::copper : ZC::line));
+    g.drawRoundedRectangle (r, 3.0f, on ? 1.6f : 1.0f);
 }
 
 void ZujkaLookAndFeel::drawButtonText (Graphics& g, TextButton& b, bool, bool down)
 {
-    g.setColour (down ? ZC::recess : ZC::white);
-    g.setFont (ZFonts::bold (jmin (11.0f, (float) b.getHeight() * 0.5f), 0.06f));
+    const bool big = (bool) b.getProperties().getWithDefault ("learnButton", false);
+    g.setColour (down || b.getToggleState() ? ZC::recess : ZC::white);
+    g.setFont (ZFonts::bold (big ? 13.0f : jmin (11.0f, (float) b.getHeight() * 0.5f), big ? 0.14f : 0.06f));
     g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (3, 0), Justification::centred, 1);
 }
 

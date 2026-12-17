@@ -234,17 +234,22 @@ int main (int argc, char** argv)
     proc.apvts.getParameter (ID::autopilot)->setValueNotifyingHost (1.0f);
     proc.apvts.getParameter (ID::randomMode)->setValueNotifyingHost (1.0f);
     proc.apvts.getParameter (ID::stOn)->setValueNotifyingHost (0.0f);
-    for (float s : { 0.5f, 1.0f, -1.0f })
+    for (int shot = 0; shot < 4; ++shot)          // 50 %, 100 %, sequencer, MIDI learn
     {
-        const bool seqShot = s < 0.0f;
-        if (seqShot) { s = 1.0f; proc.apvts.getParameter (ID::stOn)->setValueNotifyingHost (1.0f); }
+        const float s = shot == 0 ? 0.5f : 1.0f;
+        proc.apvts.getParameter (ID::stOn)->setValueNotifyingHost (shot == 2 ? 1.0f : 0.0f);
         proc.uiScale = s;
         std::unique_ptr<AudioProcessorEditor> ed (proc.createEditor());
         ed->setSize (roundToInt (ZujkaEditor::baseW * s), roundToInt (ZujkaEditor::baseH * s));
+        auto* ze = dynamic_cast<ZujkaEditor*> (ed.get());
+        if (shot == 3) { ze->setLearnMode (true); proc.startMidiLearn (ID::fDrive); }
+        ze->tick();
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
-        FileOutputStream os (outDir.getChildFile (seqShot ? String ("gui_seq.png") : "gui_" + String (roundToInt (s * 100)) + ".png"));
+        const String name = shot == 0 ? "gui_50.png" : shot == 1 ? "gui_100.png" : shot == 2 ? "gui_seq.png" : "gui_learn.png";
+        FileOutputStream os (outDir.getChildFile (name));
         os.setPosition (0); os.truncate();
         PNGImageFormat().writeImageToStream (img, os);
+        if (shot == 3) { ze->setLearnMode (false); }
     }
 
     std::printf ("%s (%d failures)\n", failures == 0 ? "ALL OK" : "PROBLEMS", failures);

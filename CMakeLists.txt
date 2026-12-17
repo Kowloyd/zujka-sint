@@ -52,7 +52,7 @@ juce_add_plugin(ZujkaSint
     FORMATS                     ${ZUJKA_FORMATS}
     IS_SYNTH                    TRUE
     NEEDS_MIDI_INPUT            TRUE
-    NEEDS_MIDI_OUTPUT           FALSE
+    NEEDS_MIDI_OUTPUT           TRUE
     IS_MIDI_EFFECT              FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD     FALSE
@@ -93,6 +93,15 @@ if(ZUJKA_BUILD_TOOLS)
     target_include_directories(ZujkaRender PRIVATE Source)
     target_compile_definitions(ZujkaRender PRIVATE ${ZUJKA_DEFINES} ZUJKA_OFFLINE_TOOL=1)
     target_link_libraries(ZujkaRender PRIVATE
+        ZujkaData juce::juce_audio_utils juce::juce_dsp
+        juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+    # full validation: every parameter GUI/DSP/automation/MIDI learn/state + functional tests
+    juce_add_console_app(ZujkaValidate PRODUCT_NAME "ZujkaValidate")
+    target_sources(ZujkaValidate PRIVATE tools/Validate.cpp ${ZUJKA_SOURCES})
+    target_include_directories(ZujkaValidate PRIVATE Source)
+    target_compile_definitions(ZujkaValidate PRIVATE ${ZUJKA_DEFINES} ZUJKA_OFFLINE_TOOL=1)
+    target_link_libraries(ZujkaValidate PRIVATE
         ZujkaData juce::juce_audio_utils juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()

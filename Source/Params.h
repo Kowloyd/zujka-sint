@@ -25,7 +25,32 @@ namespace ID
     inline const juce::String stDur   (int i) { return "stDur"   + juce::String (i + 1); }
     inline constexpr const char* sync     = "sync";
     inline constexpr const char* attack   = "attack";
+    inline constexpr const char* decay    = "decay";
+    inline constexpr const char* sustain  = "sustain";
     inline constexpr const char* release  = "release";
+
+    // AUTOPILOT (self-oscillation + automatic dial movement)
+    inline constexpr const char* apDepth    = "apDepth";
+    inline constexpr const char* apSpeed    = "apSpeed";
+    inline constexpr const char* apFeedback = "apFeedback";
+    inline constexpr const char* apEvents   = "apEvents";
+
+    // Arpeggiator
+    inline constexpr const char* arpOn    = "arpOn";
+    inline constexpr const char* arpRate  = "arpRate";
+    inline constexpr const char* arpOct   = "arpOct";
+    inline constexpr const char* arpGate  = "arpGate";
+    inline constexpr const char* arpSwing = "arpSwing";
+    inline constexpr const char* arpDir   = "arpDir";
+    inline constexpr const char* arpLen   = "arpLen";
+    inline constexpr const char* arpVel   = "arpVel";
+    inline constexpr const char* arpHold  = "arpHold";
+    inline constexpr const char* arpSync  = "arpSync";
+
+    // MIDI channels / output
+    inline constexpr const char* midiInCh  = "midiInCh";
+    inline constexpr const char* midiOut   = "midiOut";
+    inline constexpr const char* midiOutCh = "midiOutCh";
 
     // Scanner (big dial) + bank
     inline constexpr const char* bank     = "bank";
@@ -86,12 +111,30 @@ namespace Choices
     inline const juce::StringArray stRate   { "1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T" };
     inline const juce::StringArray stSteps  { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16" };
     inline const juce::StringArray voices   { "1 VOICE", "2 VOICES", "3 VOICES", "4 VOICES" };
+    inline const juce::StringArray arpRate  { "1/1", "1/2", "1/4", "1/8", "1/16", "1/32",
+                                              "1/2T", "1/4T", "1/8T", "1/16T", "1/2D", "1/4D", "1/8D", "1/16D" };
+    inline const juce::StringArray arpOct   { "1 OCT", "2 OCT", "3 OCT", "4 OCT" };
+    inline const juce::StringArray arpDir   { "UP", "DOWN", "UP/DOWN", "RANDOM", "AS PLAYED", "ORDER" };
+    inline const juce::StringArray arpLen   { "1 STEP", "2 STEPS", "3 STEPS", "4 STEPS" };
+    inline const juce::StringArray midiIn   { "OMNI", "CH 1", "CH 2", "CH 3", "CH 4", "CH 5", "CH 6", "CH 7", "CH 8",
+                                              "CH 9", "CH 10", "CH 11", "CH 12", "CH 13", "CH 14", "CH 15", "CH 16" };
+    inline const juce::StringArray midiOutCh { "CH 1", "CH 2", "CH 3", "CH 4", "CH 5", "CH 6", "CH 7", "CH 8",
+                                               "CH 9", "CH 10", "CH 11", "CH 12", "CH 13", "CH 14", "CH 15", "CH 16" };
 }
 
 inline double stRateToStepsPerBeat (int i)
 {
     static const double v[] = { 1.0, 2.0, 4.0, 8.0, 3.0, 6.0 };
     return v[juce::jlimit (0, 5, i)];
+}
+
+// steps per quarter note for each arpRate entry
+inline double arpRateToStepsPerBeat (int i)
+{
+    static const double v[] = { 0.25, 0.5, 1.0, 2.0, 4.0, 8.0,           // straight
+                                0.75, 1.5, 3.0, 6.0,                     // triplets
+                                1.0 / 3.0, 2.0 / 3.0, 4.0 / 3.0, 8.0 / 3.0 };   // dotted
+    return v[juce::jlimit (0, 13, i)];
 }
 
 // steps per quarter note for each seqDiv entry
@@ -155,7 +198,35 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     }
     ch (ID::sync,    "Sync",     Choices::sync, 0);
     fl (ID::attack,  "Attack",   timeRange (0.001f, 10.0f), 0.01f, "s", 3);
+    fl (ID::decay,   "Decay",    timeRange (0.001f, 10.0f), 0.3f, "s", 3);
+    fl (ID::sustain, "Sustain",  { 0.0f, 1.0f }, 1.0f, "", 2);   // 1.0 = old AR behaviour
     fl (ID::release, "Release",  timeRange (0.005f, 12.0f), 0.6f, "s", 3);
+
+    // AUTOPILOT
+    {
+        NormalisableRange<float> apRate (0.01f, 2.0f); apRate.setSkewForCentre (0.15f);
+        fl (ID::apDepth,    "Autopilot Depth",    { 0.0f, 1.0f }, 0.6f, "", 2);
+        fl (ID::apSpeed,    "Autopilot Speed",    apRate, 0.12f, "Hz", 2);
+        fl (ID::apFeedback, "Autopilot Feedback", { 0.0f, 1.0f }, 0.6f, "", 2);
+        bo (ID::apEvents,   "Autopilot Events", true);
+    }
+
+    // Arpeggiator
+    bo (ID::arpOn,    "Arp On", false);
+    ch (ID::arpRate,  "Arp Rate", Choices::arpRate, 4);
+    ch (ID::arpOct,   "Arp Octaves", Choices::arpOct, 0);
+    fl (ID::arpGate,  "Arp Gate", { 0.05f, 1.0f }, 0.6f, "", 2);
+    fl (ID::arpSwing, "Arp Swing", { 0.0f, 0.75f }, 0.0f, "", 2);
+    ch (ID::arpDir,   "Arp Direction", Choices::arpDir, 0);
+    ch (ID::arpLen,   "Arp Note Length", Choices::arpLen, 0);
+    fl (ID::arpVel,   "Arp Velocity", { 0.0f, 1.0f }, 0.0f, "", 2);      // 0 = as played
+    bo (ID::arpHold,  "Arp Hold", false);
+    bo (ID::arpSync,  "Arp Sync", true);
+
+    // MIDI
+    ch (ID::midiInCh,  "MIDI In Channel", Choices::midiIn, 0);
+    bo (ID::midiOut,   "MIDI Out", true);
+    ch (ID::midiOutCh, "MIDI Out Channel", Choices::midiOutCh, 0);
 
     // Scanner
     ch (ID::bank, "Bank", StringArray { "LAB", "ETHER", "MAGNET", "DUST" }, 0);
