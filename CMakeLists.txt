@@ -104,4 +104,13 @@ if(ZUJKA_BUILD_TOOLS)
     target_link_libraries(ZujkaValidate PRIVATE
         ZujkaData juce::juce_audio_utils juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+    # scripted audio demo through the real plugin code
+    juce_add_console_app(ZujkaDemo PRODUCT_NAME "ZujkaDemo")
+    target_sources(ZujkaDemo PRIVATE tools/Demo.cpp ${ZUJKA_SOURCES})
+    target_include_directories(ZujkaDemo PRIVATE Source)
+    target_compile_definitions(ZujkaDemo PRIVATE ${ZUJKA_DEFINES} ZUJKA_OFFLINE_TOOL=1)
+    target_link_libraries(ZujkaDemo PRIVATE
+        ZujkaData juce::juce_audio_utils juce::juce_dsp
+        juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()

@@ -7,6 +7,8 @@ Svi zvukovi se **sintetizuju u realnom vremenu**, bez sampleova, pa je plugin ma
 ![GUI](docs/gui.png)
 ![Sequencer](docs/gui_sequencer.png)
 
+**Audio demo:** [docs/audio/ZujkaSint_demo.mp3](docs/audio/ZujkaSint_demo.mp3) (98 s: SCANNER · preseti · ARP · 16-step SEQUENCER · AUTOPILOT self-oscilacija · RANDOM). Renderovano kroz pravi kod plugina alatom `ZujkaDemo`.
+
 ## Kako radi
 
 | Sekcija | Šta radi |
@@ -59,6 +61,7 @@ GitHub Actions gradi sve tri platforme i pokreće validator na svaki push.
 ### Testovi
 `-DZUJKA_BUILD_TOOLS=ON` gradi:
 - `ZujkaRender <dir>` - renderuje presete i zvukove u WAV, provjerava NaN/klip, CPU, snima GUI.
+- `ZujkaDemo <out.wav>` - renderuje audio demo (98 s) kroz pravi kod plugina.
 - `ZujkaValidate <dir>` - testira svaki parametar (GUI, DSP, automatizacija, MIDI learn, state) + 51 funkcionalni test i piše `VALIDATION.md`. Na Linuxu: `xvfb-run -a build/ZujkaValidate_artefacts/Release/ZujkaValidate out`.
 
 Izvještaji: [docs/VALIDATION.md](docs/VALIDATION.md) · [docs/AUDIT.md](docs/AUDIT.md)
