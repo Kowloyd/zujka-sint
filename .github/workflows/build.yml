@@ -68,3 +68,28 @@ jobs:
         with:
           name: ZujkaSint-${{ matrix.name }}
           path: dist
+
+      # Tracktion pluginval: standard VST3 host test (load, state, automation, threads, editor)
+      - name: pluginval (VST3)
+        if: runner.os != 'macOS'
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          mkdir -p pluginval_out
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
+            unzip -q -o pv.zip && chmod +x pluginval
+            xvfb-run -a ./pluginval --strictness-level 5 --timeout-ms 600000 \
+              --validate "build/ZujkaSint_artefacts/Release/VST3/ZUJKA SINT.vst3" 2>&1 | tee pluginval_out/pluginval.log
+          else
+            curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
+            unzip -q -o pv.zip
+            ./pluginval.exe --strictness-level 5 --timeout-ms 600000 \
+              --validate "build/ZujkaSint_artefacts/Release/VST3/ZUJKA SINT.vst3" 2>&1 | tee pluginval_out/pluginval.log
+          fi   # shell: bash runs with -eo pipefail, so a pluginval failure fails this step
+
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os != 'macOS'
+        with:
+          name: pluginval-${{ matrix.name }}
+          path: pluginval_out

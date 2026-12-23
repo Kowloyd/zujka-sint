@@ -217,4 +217,4 @@ State: all parameters random -> saved -> loaded into a new instance -> compared.
 | Windows i macOS runtime (GUI, fontovi, HiDPI, tekstualni unos BPM-a, SAVE prozor) | Testirano samo na Linuxu (xvfb). CI na Windows/macOS sada pokreće isti validator, ali rezultat zavisi od tog CI pokretanja. |
 | Stvarni MIDI kontroler (hardverski) | MIDI IN/learn je testiran porukama u kodu, ne preko fizičkog uređaja. |
 | Sluh / estetika zvuka self-oscilacije | Izmjereni su nivoi, prag i stabilnost; muzikalnost procjenjuje korisnik. |
-| pluginval / Steinberg validator | Preuzimanje je blokirano u ovom okruženju. |
+| pluginval / Steinberg validator | Lokalno se ne može preuzeti; GitHub Actions pokreće pluginval (strictness 5) za VST3 na Linuxu i Windowsu - izvještaj je artefakt `pluginval-<OS>`. Steinberg validator nije pokrenut. |
