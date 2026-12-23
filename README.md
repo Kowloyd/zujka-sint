@@ -56,7 +56,7 @@ cmake --build build
 ```
 
 Rezultat: `build/ZujkaSint_artefacts/Release/`. Instalacija: VST3 u `C:\Program Files\Common Files\VST3\` · `/Library/Audio/Plug-ins/VST3/` · `~/.vst3/`; AU u `/Library/Audio/Plug-ins/Components/`.
-GitHub Actions gradi sve tri platforme i pokreće validator na svaki push.
+GitHub Actions gradi sve tri platforme, pokreće validator i (Linux/Windows) pluginval na svaki push.
 
 ### Testovi
 `-DZUJKA_BUILD_TOOLS=ON` gradi:
